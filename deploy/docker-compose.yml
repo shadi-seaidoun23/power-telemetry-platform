@@ -1,0 +1,44 @@
+name: ptp
+
+services:
+  db:
+    # Pinned; keep in step with TIMESCALE_IMAGE in services/api/tests/conftest.py.
+    image: timescale/timescaledb:2.32.2-pg18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ptp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ptp}
+      POSTGRES_DB: ${POSTGRES_DB:-telemetry}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    environment:
+      PTP_DATABASE_URL: ${PTP_DATABASE_URL:-postgresql://ptp:ptp@db:5432/telemetry}
+      PTP_LOG_LEVEL: ${PTP_LOG_LEVEL:-INFO}
+      PTP_HOST: 0.0.0.0
+      PTP_PORT: "8000"
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:

@@ -1,0 +1,52 @@
+[project]
+name = "power-telemetry-platform"
+version = "0.1.0"
+description = "Power & Telemetry Monitoring Platform (uv workspace root)"
+requires-python = ">=3.12"
+dependencies = ["ptp-api", "ptp-contracts"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["services/api", "packages/contracts"]
+
+[tool.uv.sources]
+ptp-api = { workspace = true }
+ptp-contracts = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18",
+    "mypy>=1.13",
+    "psycopg[binary]>=3.2",
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "testcontainers[postgres]>=4.15,<5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".scratch", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ptp_api", "ptp_contracts"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["services", "packages"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["services", "packages"]
+addopts = "-ra --import-mode=importlib"
+markers = ["integration: needs Docker (Testcontainers)"]
