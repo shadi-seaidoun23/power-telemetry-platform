@@ -60,11 +60,10 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    metrics = SenderMetrics()
-    if args.metrics_port:
-        metrics.serve(args.metrics_port)
     with httpx2.Client(base_url=args.api_url, timeout=10.0) as http:
         sender, delivery = build_sender(config, http, args.token)
+        if args.metrics_port:
+            SenderMetrics(delivery).serve(args.metrics_port)
         with contextlib.suppress(KeyboardInterrupt):
             run(SCENARIOS[args.scenario](seed=args.seed), sender, duration_s=args.duration)
         logging.info(
