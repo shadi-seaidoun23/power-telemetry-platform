@@ -193,7 +193,7 @@ Only numbers produced by these commands go in the README or on the resume.
 | # | Ticket | Blocked by | Who |
 |---|---|---|---|
 | 01 | Walking skeleton | — | agent |
-| 02 | First Sample end to end | 01 | 🧑 |
+| 02 | First Sample end to end | 01 | agent (owner changed 2026-12-06) |
 | 03 | Node registration and Capabilities | 02 | agent |
 | 04 | Real Collector with hardware detection | 03 | 🧑 |
 | 05 | Reliable delivery | 02 | 🧑 |
