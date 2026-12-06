@@ -14,7 +14,7 @@
 
 ## Comments
 
-**2026-12-06, implementer (agent):** All boxes done and verified on `ticket/03-node-registration` (integration/mvp tip `a490473`, with tickets 05 and 06, merged in). No migration: `nodes.capabilities`/`last_seen_at` and `metrics.unit`/`source` already existed from 0001.
+**2026-12-06, implementer (agent):** All boxes done and verified on `ticket/03-node-registration` (integration/mvp tip `a7d7e35`, with tickets 05 and 06, merged in). No migration: `nodes.capabilities`/`last_seen_at` and `metrics.unit`/`source` already existed from 0001.
 
 What exists:
 - Contracts (`ptp_contracts.nodes`): `NodeRegistration {name, kind: real|simulated, capabilities}`, `Capabilities {metrics: [MetricCapability {name, unit, source}]}` (each metric once, else 422), `NodeCredentials {node_id, token}`, `Node {node_id, name, kind, capabilities, registered_at, last_seen_at|null, stale}`.
@@ -26,6 +26,7 @@ What exists:
 
 Verification:
 - `make test`: ruff and format clean, `mypy --strict` clean (38 files), **82 passed** (incl. 13 in `test_nodes.py`: register, re-register, list, detail, 404, 409 name, 409 unit, 401, 422, hashed token, catalog unit, last-seen, stale and un-stale with a 1 s threshold; 3 in `test_simulated_node.py`: register on startup + read back, restart keeps the ID, forgotten token registers anew). The tests written after their behaviour already passed were mutation-checked (plain-text token, name made unique) and failed as expected.
+- After the last merge, `make test` passed 3 runs in a row (82 passed each). Found on the way: a test that starts a second app (my stale test, with a 1 s threshold) re-schedules ticket 06's policy jobs at startup, and a background retention run then broke `test_rollups.py::test_each_resolution_keeps_samples_for_its_configured_retention` (failed 3/3 in the full suite, passed alone). Calling the `pause_policies` fixture after that app starts fixed it. This may be the cause of the flaky rollup test in `followups.md`: any test that starts an app without pausing policies can trigger it.
 - Real sockets, no `make up`: a script started a Testcontainers TimescaleDB and uvicorn on a random port, ran `make simulate NAME=sim-smoke DURATION=6` twice: first `201`, "registered new Node 7b6a…", second `200`, "re-registered Node 7b6a…"; 2 batches delivered each, 0 spooled. `GET /v1/nodes` listed one `sim-smoke`, kind simulated, 4 Capabilities with units, `last_seen_at` set, `stale: false`; credentials file mode 0600. Container and scratch files removed.
 
 Notes for later tickets:
