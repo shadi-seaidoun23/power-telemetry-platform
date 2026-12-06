@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-human
+**Status:** ready-for-agent
 
 - [ ] Migrations create `nodes`, `metrics` (catalog) and `samples` (hypertable on time) with an index on (node, metric, time desc)
 - [ ] A seeded Node with a hashed token can ingest; a wrong or missing token gets 401
