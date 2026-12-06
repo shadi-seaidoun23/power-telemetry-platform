@@ -10,7 +10,7 @@
 - [x] `GET /healthz` returns 200 with a JSON body including the service version
 - [x] uv workspace contains the API service and the contracts package; the folder for edge programs is not named "agent(s)"
 - [x] Settings are typed and read from environment variables, with a documented `.env.example`
-- [ ] GitHub Actions workflow runs ruff, mypy `--strict` and pytest on push and PR, and passes
+- [x] GitHub Actions workflow runs ruff, mypy `--strict` and pytest on push and PR, and passes
 - [x] `make test` runs the same checks locally
 - [x] Smoke test proving Testcontainers `PostgresContainer` starts the pinned Timescale image and the `timescaledb` extension loads
 
@@ -32,3 +32,5 @@ Notes for later tickets:
 Two fixes found while running it:
 - PG 18 images keep data under `/var/lib/postgresql/<version>/`, so the Compose volume mounts `/var/lib/postgresql`, not `.../data`. With the old path the container exits on start.
 - The API image is built from `ghcr.io/astral-sh/uv:0.13-python3.13-trixie-slim`. The bookworm variant has no `0.13` tag.
+
+- 2026-12-06: CI verified green on GitHub (run 47709833244, commit 2ba7930); all 4 tests ran, including the Testcontainers smoke test.
