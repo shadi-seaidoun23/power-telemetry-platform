@@ -55,6 +55,7 @@ class ReliableSender:
         self._send_failures = 0
         self._rejected_batches = 0
         self._delivered_batches = 0
+        self._delivered_samples = 0
 
     def send(self, batch: SampleBatch) -> None:
         """Queue a batch behind any waiting ones and send what is due."""
@@ -86,6 +87,7 @@ class ReliableSender:
                 log.error("batch %s rejected (%s); dropped", head.batch_id, exc)
             else:
                 self._delivered_batches += 1
+                self._delivered_samples += len(head.samples)
             self._failures_in_a_row = 0
             self._spool.pop()
 
@@ -120,3 +122,8 @@ class ReliableSender:
     @property
     def delivered_batches(self) -> int:
         return self._delivered_batches
+
+    @property
+    def delivered_samples(self) -> int:
+        """Samples in delivered batches."""
+        return self._delivered_samples

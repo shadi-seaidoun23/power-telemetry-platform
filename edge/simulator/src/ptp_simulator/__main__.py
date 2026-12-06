@@ -40,6 +40,13 @@ def main(argv: list[str] | None = None) -> None:
     sending.add_argument("--batch-interval", type=float, help="Send at least every N seconds.")
     sending.add_argument("--spool-dir", type=Path, help="Where unsent batches wait on disk.")
     sending.add_argument("--spool-max-bytes", type=int, help="Spool cap; oldest dropped beyond.")
+    parser.add_argument(
+        "--metrics-port",
+        type=int,
+        default=int(os.environ.get("PTP_SENDER_METRICS_PORT", "0")) or None,
+        help="Serve the sender's Prometheus metrics on 127.0.0.1:PORT/metrics "
+        "(default: $PTP_SENDER_METRICS_PORT, else off).",
+    )
     args = parser.parse_args(argv)
     credentials_file = args.credentials_file or default_credentials_dir() / f"{args.name}.json"
     overrides = {
@@ -66,6 +73,7 @@ def main(argv: list[str] | None = None) -> None:
             credentials_file=credentials_file,
             config=config,
             duration_s=args.duration,
+            metrics_port=args.metrics_port,
         )
     logging.info(
         "stopped: %d batches delivered, %d waiting in the spool, %d dropped (spool full), "

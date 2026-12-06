@@ -1,23 +1,30 @@
 """FastAPI application factory."""
 
-from collections.abc import AsyncIterator, Iterator
+import logging
+import re
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
 from pydantic import AwareDatetime, ValidationError
 
-from ptp_api import nodes, samples
+from ptp_api import logs, nodes, samples
 from ptp_api.migrations import migrate
 from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
+from ptp_api.telemetry import ApiMetrics
 from ptp_contracts import (
     Health,
     IngestResult,
@@ -26,24 +33,39 @@ from ptp_contracts import (
     Node,
     NodeCredentials,
     NodeRegistration,
+    Readiness,
     Resolution,
     SampleBatch,
 )
 
+log = logging.getLogger(__name__)
+
 SERVICE_VERSION = version("ptp-api")
+
+# A caller-chosen X-Request-ID is kept if it looks like an ID; otherwise one is made up.
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 _bearer = HTTPBearer(auto_error=False, description="The Node's token.")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    metrics = ApiMetrics()
     pool = ConnectionPool(
         settings.database_url,
         open=False,
         min_size=1,
         max_size=10,
+        timeout=settings.db_timeout_s,
+        # Checked on checkout, so a connection broken while the database was away is
+        # replaced rather than handed to a request.
+        check=ConnectionPool.check_connection,
         # Autocommit: each `conn.transaction()` block is one real transaction.
-        kwargs={"autocommit": True, "options": "-c TimeZone=UTC"},
+        kwargs={
+            "autocommit": True,
+            "options": "-c TimeZone=UTC",
+            "connect_timeout": max(1, round(settings.db_timeout_s)),
+        },
     )
 
     @asynccontextmanager
@@ -59,6 +81,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Power & Telemetry Monitoring API", version=SERVICE_VERSION, lifespan=lifespan
     )
+
+    @app.exception_handler(psycopg.OperationalError)
+    async def database_unavailable(request: Request, exc: psycopg.OperationalError) -> Response:
+        # Raised when no connection can be had (PoolTimeout) or one drops mid-request.
+        metrics.db_unavailable.inc()
+        log.error("database unavailable: %s", exc, extra={"error": type(exc).__name__})
+        return JSONResponse(
+            {"detail": "The database is unavailable; retry later."},
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Retry-After": "5"},
+        )
+
+    @app.middleware("http")
+    async def observe(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        started = time.perf_counter()
+        request_id = request.headers.get("x-request-id", "")
+        if not _REQUEST_ID.match(request_id):
+            request_id = uuid4().hex
+        logs.start_request(request_id)
+        response = await call_next(request)
+        elapsed = time.perf_counter() - started
+        response.headers["X-Request-ID"] = request_id
+        route = request.scope.get("route")
+        template = getattr(route, "path", "unmatched")
+        log.info(
+            "%s %s %d",
+            request.method,
+            request.url.path,
+            response.status_code,
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": round(elapsed * 1000, 2),
+            },
+        )
+        metrics.request_latency.labels(request.method, template, str(response.status_code)).observe(
+            elapsed
+        )
+        if template == "/v1/ingest" and response.status_code >= 400:
+            metrics.ingest_batches.labels("rejected").inc()
+        return response
 
     def db() -> Iterator[Connection]:
         with pool.connection() as conn:
@@ -76,11 +142,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail="A valid Node token is required (Authorization: Bearer <token>).",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        logs.bind(node_id=str(node_id))
         return node_id
 
     @app.get("/healthz", response_model=Health, tags=["platform"])
     def healthz() -> Health:
         return Health(version=SERVICE_VERSION)
+
+    @app.get(
+        "/readyz",
+        response_model=Readiness,
+        response_model_exclude_none=True,
+        tags=["platform"],
+        responses={503: {"model": Readiness, "description": "The database is unreachable"}},
+    )
+    def readyz(response: Response) -> Readiness:
+        try:
+            with pool.connection() as conn:
+                conn.execute("SELECT 1")
+        except psycopg.OperationalError as exc:
+            metrics.db_unavailable.inc()
+            log.warning("not ready: database unavailable: %s", exc)
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            return Readiness(status="unavailable", detail="The database is unreachable.")
+        return Readiness(status="ready")
+
+    @app.get("/metrics", tags=["platform"], response_class=Response)
+    def prometheus_metrics() -> Response:
+        return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
 
     @app.post(
         "/v1/nodes/register",
@@ -195,7 +284,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 f"Batch has {len(batch.samples)} Samples; the limit is "
                 f"{settings.ingest_max_samples}."
             )
-        return await run_in_threadpool(samples.store_batch, conn, node_id, batch)
+        result = await run_in_threadpool(samples.store_batch, conn, node_id, batch)
+        ahead_s = (max(s.time for s in batch.samples) - result.committed_at).total_seconds()
+        if ahead_s > settings.clock_skew_threshold_s and not result.duplicate:
+            metrics.clock_skew_batches.inc()
+            log.warning(
+                "clock skew: batch %s has a Sample %.1f s ahead of server time",
+                batch.batch_id,
+                ahead_s,
+                extra={"batch_id": str(batch.batch_id), "ahead_s": round(ahead_s, 3)},
+            )
+        if result.duplicate:
+            metrics.ingest_batches.labels("duplicate").inc()
+        else:
+            metrics.stored([s.time for s in batch.samples], result.committed_at)
+        log.info(
+            "batch %s: %d Samples %s",
+            batch.batch_id,
+            result.accepted,
+            "already stored (duplicate)" if result.duplicate else "stored",
+            extra={
+                "batch_id": str(batch.batch_id),
+                "samples": result.accepted,
+                "duplicate": result.duplicate,
+            },
+        )
+        return result
 
     @app.get(
         "/v1/nodes/{node_id}/metrics",
