@@ -34,6 +34,7 @@ What exists:
 
 Verification:
 - `make test`: ruff and format clean, `mypy --strict` clean, **42 passed** (14 new: 8 in `test_observability.py`, 1 in `test_db_down.py`, 3 in `test_latency_report.py`, 2 in `edge/sender/tests/test_metrics.py`).
+- After merging the tip of `integration/mvp` (225a02f, ticket 06; conflicts in settings, `.env.example`, contracts `__init__` and `main.py` imports, all kept from both sides): `make test` clean again, **51 passed**.
 - DB down: `test_db_down.py` starts its own TimescaleDB container (`own_timescale` fixture), ingests (200, `/readyz` 200), stops that container, then sees `/readyz` 503, ingest 503 with `Retry-After`, `/healthz` 200, `ptp_db_unavailable_total 2.0` and one rejected batch. Testcontainers removed it afterwards; no containers left over.
 - Manual: `python -m ptp_simulator --api-url http://127.0.0.1:9 --token x --duration 8 --metrics-port <free port>`; `curl` on the port showed `ptp_sender_send_failures_total 1.0`, `ptp_sender_dropped_batches_total 1.0`, `ptp_sender_dropped_samples_total 20.0`, `ptp_sender_spool_depth_batches 0.0`. `make up` was not run (shared Docker), so the JSON log format was checked through the tests, not in the container.
 

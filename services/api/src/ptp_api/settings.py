@@ -1,8 +1,14 @@
 """Typed settings, read from `PTP_*` environment variables (see `.env.example`)."""
 
-from typing import Literal
+from datetime import timedelta
+from typing import Literal, Self
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Refresh policy start offsets, as set in migration 0006_downsampling_and_retention.
+ROLLUP_1M_REFRESH_WINDOW = timedelta(days=3)
+ROLLUP_1H_REFRESH_WINDOW = timedelta(days=7)
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
@@ -26,8 +32,38 @@ class Settings(BaseSettings):
     ingest_max_bytes: int = 1_048_576
     """Largest `POST /v1/ingest` body in bytes (else 413)."""
 
+    read_max_points: int = 10_000
+    """Most points one `GET /v1/nodes/{id}/metrics` response may carry (else 422)."""
+
+    # Retention, applied as TimescaleDB policies at API startup. Values are durations,
+    # e.g. P7D (ISO 8601) or a number of seconds. Why these numbers: docs/adr/0001, "Addendum".
+    retention_raw: timedelta = timedelta(days=7)
+    """How long raw Samples are kept."""
+
+    retention_1m: timedelta = timedelta(days=90)
+    """How long the 1-minute rollup is kept."""
+
+    retention_1h: timedelta = timedelta(days=365)
+    """How long the 1-hour rollup is kept."""
+
     clock_skew_threshold_s: float = 60.0
     """A batch with a Sample this many seconds ahead of server time is logged and counted."""
 
     db_timeout_s: float = 5.0
     """How long a request waits for a database connection before answering 503."""
+
+    @model_validator(mode="after")
+    def _retention_outlasts_refresh_windows(self) -> Self:
+        # A rollup refresh recomputes its window from the source; if the source were
+        # already dropped there, the refresh would empty those buckets.
+        if self.retention_raw <= ROLLUP_1M_REFRESH_WINDOW:
+            raise ValueError(
+                f"retention_raw must be longer than {ROLLUP_1M_REFRESH_WINDOW.days} days,"
+                " the 1-minute rollup's refresh window"
+            )
+        if self.retention_1m <= ROLLUP_1H_REFRESH_WINDOW:
+            raise ValueError(
+                f"retention_1m must be longer than {ROLLUP_1H_REFRESH_WINDOW.days} days,"
+                " the 1-hour rollup's refresh window"
+            )
+        return self

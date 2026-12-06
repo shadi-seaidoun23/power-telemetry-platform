@@ -1,6 +1,8 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from datetime import timedelta
 from itertools import count
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
@@ -29,14 +31,39 @@ def own_timescale() -> Iterator[PostgresContainer]:
 
 @pytest.fixture(scope="session")
 def api_settings(timescale_url: str) -> Settings:
-    return Settings(database_url=timescale_url, ingest_max_samples=100, ingest_max_bytes=64_000)
+    return Settings(
+        database_url=timescale_url,
+        ingest_max_samples=100,
+        ingest_max_bytes=64_000,
+        read_max_points=100,
+        # Not the defaults, so tests show retention follows the config.
+        retention_raw=timedelta(days=5),
+        retention_1m=timedelta(days=30),
+        retention_1h=timedelta(days=60),
+    )
 
 
 @pytest.fixture(scope="session")
 def api(api_settings: Settings) -> Iterator[TestClient]:
     """The API against the throwaway TimescaleDB; startup runs the migrations."""
     with TestClient(create_app(api_settings)) as client:
+        _pause_policies(api_settings)
         yield client
+
+
+@pytest.fixture
+def pause_policies(api_settings: Settings) -> Callable[[], None]:
+    """Unschedules policy jobs again, e.g. after a test restarts the API."""
+    return lambda: _pause_policies(api_settings)
+
+
+def _pause_policies(settings: Settings) -> None:
+    """Policies then run only when a test runs them, so results don't depend on timing."""
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        conn.execute(
+            "SELECT alter_job(job_id, scheduled => false)"
+            " FROM timescaledb_information.jobs WHERE job_id >= 1000"
+        )
 
 
 _node_numbers = count(1)
