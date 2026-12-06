@@ -1,11 +1,24 @@
 """Edge sender shared by the Collector and Simulated nodes.
 
-`BatchingSender` groups Samples into batches; `IngestClient` posts a batch to `POST /v1/ingest`.
-Retries and the disk spool come with reliable delivery (ticket 05): for now a batch that
-fails to send is logged and dropped.
+`BatchingSender` groups Samples into batches and hands each to `ReliableSender`, which writes it
+to the disk `Spool` and sends waiting batches oldest first through `IngestClient`
+(`POST /v1/ingest`), retrying with jittered exponential backoff while the API is unavailable.
 """
 
 from ptp_sender.batching import BatchingSender
-from ptp_sender.client import IngestClient
+from ptp_sender.client import IngestClient, IngestRejected, IngestUnavailable
+from ptp_sender.config import SenderConfig, build_sender
+from ptp_sender.reliable import ReliableSender, RetryPolicy
+from ptp_sender.spool import Spool
 
-__all__ = ["BatchingSender", "IngestClient"]
+__all__ = [
+    "BatchingSender",
+    "IngestClient",
+    "IngestRejected",
+    "IngestUnavailable",
+    "ReliableSender",
+    "RetryPolicy",
+    "SenderConfig",
+    "Spool",
+    "build_sender",
+]
