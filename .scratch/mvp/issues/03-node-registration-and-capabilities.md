@@ -4,10 +4,31 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `POST /v1/nodes/register` returns a Node ID and token; the token is stored hashed
-- [ ] Re-registering the same Node updates its Capabilities without creating a duplicate
-- [ ] Ingest updates last-seen time; a Node silent longer than a configurable threshold is reported as stale
-- [ ] Simulated nodes register on startup instead of relying on a seeded Node
-- [ ] Integration tests cover register, re-register, list, detail and the stale flag
+- [x] `POST /v1/nodes/register` returns a Node ID and token; the token is stored hashed
+- [x] Re-registering the same Node updates its Capabilities without creating a duplicate
+- [x] Ingest updates last-seen time; a Node silent longer than a configurable threshold is reported as stale
+- [x] Simulated nodes register on startup instead of relying on a seeded Node
+- [x] Integration tests cover register, re-register, list, detail and the stale flag
+
+## Comments
+
+**2026-12-06, implementer (agent):** All boxes done and verified on `ticket/03-node-registration` (integration/mvp tip `a490473`, with tickets 05 and 06, merged in). No migration: `nodes.capabilities`/`last_seen_at` and `metrics.unit`/`source` already existed from 0001.
+
+What exists:
+- Contracts (`ptp_contracts.nodes`): `NodeRegistration {name, kind: real|simulated, capabilities}`, `Capabilities {metrics: [MetricCapability {name, unit, source}]}` (each metric once, else 422), `NodeCredentials {node_id, token}`, `Node {node_id, name, kind, capabilities, registered_at, last_seen_at|null, stale}`.
+- `POST /v1/nodes/register`: without a token creates a Node, **201** `{node_id, token}`; the token (256 random bits) is stored only as its SHA-256. With `Authorization: Bearer <token>` it re-registers that Node, **200**, same ID and token, name/kind/Capabilities replaced (no new row). **401** for a token that belongs to no Node; **409** for a name another Node has (re-register with its token instead), or for a unit that contradicts the catalog.
+- Metric catalog: registration adds each declared metric and fills a NULL `unit`/`source`. A metric has one unit fleet-wide (needed by compare), so a different unit is refused (409, registers nothing). The Source may differ per Node (amdgpu vs NVML for `gpu.0.*`): each Node's own Source is in its Capabilities; the catalog keeps the first declared. `MetricSeries.unit` is now filled.
+- `GET /v1/nodes` (ordered by name) and `GET /v1/nodes/{id}` (404 if unknown). Ingest (also a duplicate batch) moves `last_seen_at` in its own short statement after the batch commits. `stale` = nothing heard for longer than `PTP_NODE_STALE_AFTER_S` (default 60) since the last batch, or since registering if none; computed on the DB clock.
+- Edge: `ptp_sender.register(http, registration, credentials_file)` keeps `{node_id, token}` in a 0600 file. Next start re-registers with it; if the platform no longer knows the token (DB reset), it registers anew. `ptp_simulator.start(...)` registers with the scenario's Capabilities (`IdleScenario.capabilities`: powercap/psutil/hwmon on a desktop), then runs through 05's reliable sender. CLI: `python -m ptp_simulator --name sim-1 [--credentials-file]` (default `$XDG_STATE_HOME` or `~/.local/state/ptp/nodes/<name>.json`); `--token` is gone.
+- Stopgap removed: `ptp_api.seed_node` and `make seed-node`. `make simulate [NAME=sim-1] [DURATION=15]` registers by itself. The test fixture `node` registers through the API.
+
+Verification:
+- `make test`: ruff and format clean, `mypy --strict` clean (38 files), **82 passed** (incl. 13 in `test_nodes.py`: register, re-register, list, detail, 404, 409 name, 409 unit, 401, 422, hashed token, catalog unit, last-seen, stale and un-stale with a 1 s threshold; 3 in `test_simulated_node.py`: register on startup + read back, restart keeps the ID, forgotten token registers anew). The tests written after their behaviour already passed were mutation-checked (plain-text token, name made unique) and failed as expected.
+- Real sockets, no `make up`: a script started a Testcontainers TimescaleDB and uvicorn on a random port, ran `make simulate NAME=sim-smoke DURATION=6` twice: first `201`, "registered new Node 7b6a…", second `200`, "re-registered Node 7b6a…"; 2 batches delivered each, 0 spooled. `GET /v1/nodes` listed one `sim-smoke`, kind simulated, 4 Capabilities with units, `last_seen_at` set, `stale: false`; credentials file mode 0600. Container and scratch files removed.
+
+Notes for later tickets:
+- 04 (Collector): build a `NodeRegistration` from the probed Sources and call `ptp_sender.register`. Use the units the Simulated nodes use (`W`, `%`, `°C`) or registration gets 409.
+- Lost token: a Node whose credentials file is gone can't reclaim its name (409). Open: an operator reset (e.g. a CLI that rotates a Node's token) if that ever matters.
+- Open: ingest does not yet check Samples against the Node's Capabilities (an undeclared metric is still stored, with a NULL unit in the catalog).
