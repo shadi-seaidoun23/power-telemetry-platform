@@ -4,15 +4,15 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress (blocked on Docker: see Comments)
+**Status:** done
 
-- [ ] `make up` on a clean checkout starts the API and TimescaleDB (`timescale/timescaledb:2.32.2-pg18`); `make down` stops them
+- [x] `make up` on a clean checkout starts the API and TimescaleDB (`timescale/timescaledb:2.32.2-pg18`); `make down` stops them
 - [x] `GET /healthz` returns 200 with a JSON body including the service version
 - [x] uv workspace contains the API service and the contracts package; the folder for edge programs is not named "agent(s)"
 - [x] Settings are typed and read from environment variables, with a documented `.env.example`
 - [ ] GitHub Actions workflow runs ruff, mypy `--strict` and pytest on push and PR, and passes
-- [ ] `make test` runs the same checks locally
-- [ ] Smoke test proving Testcontainers `PostgresContainer` starts the pinned Timescale image and the `timescaledb` extension loads
+- [x] `make test` runs the same checks locally
+- [x] Smoke test proving Testcontainers `PostgresContainer` starts the pinned Timescale image and the `timescaledb` extension loads
 
 ## Comments
 
@@ -27,3 +27,8 @@ Notes for later tickets:
 - Test client: Starlette now asks for `httpx2` instead of `httpx`; dev deps use `httpx2`.
 - Ruff excludes `.scratch` and `docs` (it otherwise reformats Python code blocks inside markdown).
 - `make down` keeps the DB volume; `make down V=1` removes it.
+
+**2026-12-06, implementer (agent), after Docker was fixed:** `make up` brought both services up healthy, and `/healthz` returned 200 `{"status":"ok","version":"0.1.0"}`. `make down V=1` removed them. A full `make test` passed: ruff, mypy --strict, and 4 pytest tests including the Testcontainers smoke test (extension 2.32.2 on PG 18). The CI box stays unticked: the workflow is written but runs only once the branch is pushed to `origin`, which waits for the owner's approval.
+Two fixes found while running it:
+- PG 18 images keep data under `/var/lib/postgresql/<version>/`, so the Compose volume mounts `/var/lib/postgresql`, not `.../data`. With the old path the container exits on start.
+- The API image is built from `ghcr.io/astral-sh/uv:0.13-python3.13-trixie-slim`. The bookworm variant has no `0.13` tag.

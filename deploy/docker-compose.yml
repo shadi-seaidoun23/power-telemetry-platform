@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ptp}
       POSTGRES_DB: ${POSTGRES_DB:-telemetry}
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # PG 18+ images keep data in a versioned subfolder of /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 2s
