@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     retention_1h: timedelta = timedelta(days=365)
     """How long the 1-hour rollup is kept."""
 
+    clock_skew_threshold_s: float = 60.0
+    """A batch with a Sample this many seconds ahead of server time is logged and counted."""
+
+    db_timeout_s: float = 5.0
+    """How long a request waits for a database connection before answering 503."""
+
     @model_validator(mode="after")
     def _retention_outlasts_refresh_windows(self) -> Self:
         # A rollup refresh recomputes its window from the source; if the source were

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx2
 
-from ptp_sender import SenderConfig, build_sender
+from ptp_sender import SenderConfig, SenderMetrics, build_sender
 from ptp_simulator.runner import run
 from ptp_simulator.scenarios import SCENARIOS
 
@@ -34,6 +34,13 @@ def main(argv: list[str] | None = None) -> None:
     sending.add_argument("--batch-interval", type=float, help="Send at least every N seconds.")
     sending.add_argument("--spool-dir", type=Path, help="Where unsent batches wait on disk.")
     sending.add_argument("--spool-max-bytes", type=int, help="Spool cap; oldest dropped beyond.")
+    parser.add_argument(
+        "--metrics-port",
+        type=int,
+        default=int(os.environ.get("PTP_SENDER_METRICS_PORT", "0")) or None,
+        help="Serve the sender's Prometheus metrics on 127.0.0.1:PORT/metrics "
+        "(default: $PTP_SENDER_METRICS_PORT, else off).",
+    )
     args = parser.parse_args(argv)
     if not args.token:
         parser.error("a Node token is required: --token or $PTP_NODE_TOKEN")
@@ -53,6 +60,9 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    metrics = SenderMetrics()
+    if args.metrics_port:
+        metrics.serve(args.metrics_port)
     with httpx2.Client(base_url=args.api_url, timeout=10.0) as http:
         sender, delivery = build_sender(config, http, args.token)
         with contextlib.suppress(KeyboardInterrupt):

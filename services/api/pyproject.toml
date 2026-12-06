@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.6,<3",
     "ptp-contracts",
     "uvicorn[standard]>=0.32",
+    "prometheus-client>=0.21",
 ]
 
 [tool.uv.sources]
