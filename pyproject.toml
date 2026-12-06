@@ -20,6 +20,7 @@ ptp-simulator = { workspace = true }
 [dependency-groups]
 dev = [
     "httpx2>=2.18",
+    "hypothesis>=6.120",
     "mypy>=1.13",
     "psycopg[binary]>=3.2",
     "pytest>=8.3",
