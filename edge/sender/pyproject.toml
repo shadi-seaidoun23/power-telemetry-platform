@@ -3,7 +3,11 @@ name = "ptp-sender"
 version = "0.1.0"
 description = "Edge sender shared by the Collector and Simulated nodes: batches Samples and posts them"
 requires-python = ">=3.12"
-dependencies = ["httpx2>=2.18", "ptp-contracts"]
+dependencies = [
+    "httpx2>=2.18",
+    "prometheus-client>=0.21",
+    "ptp-contracts",
+]
 
 [tool.uv.sources]
 ptp-contracts = { workspace = true }

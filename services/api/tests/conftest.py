@@ -20,6 +20,13 @@ def timescale_url() -> Iterator[str]:
         yield container.get_connection_url()
 
 
+@pytest.fixture
+def own_timescale() -> Iterator[PostgresContainer]:
+    """A TimescaleDB container for one test alone, which that test may stop."""
+    with PostgresContainer(TIMESCALE_IMAGE, driver=None) as container:
+        yield container
+
+
 @pytest.fixture(scope="session")
 def api_settings(timescale_url: str) -> Settings:
     return Settings(database_url=timescale_url, ingest_max_samples=100, ingest_max_bytes=64_000)

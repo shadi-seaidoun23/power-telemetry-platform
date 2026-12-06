@@ -1,6 +1,6 @@
 """Shared API contract models."""
 
-from ptp_contracts.health import Health
+from ptp_contracts.health import Health, Readiness
 from ptp_contracts.samples import (
     IngestResult,
     MetricName,
@@ -15,6 +15,7 @@ __all__ = [
     "IngestResult",
     "MetricName",
     "MetricSeries",
+    "Readiness",
     "Sample",
     "SampleBatch",
     "SeriesPoint",

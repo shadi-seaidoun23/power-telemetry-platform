@@ -10,3 +10,10 @@ class Health(BaseModel):
 
     status: Literal["ok"] = "ok"
     version: str
+
+
+class Readiness(BaseModel):
+    """Body of `GET /readyz`: whether the API can reach its database right now."""
+
+    status: Literal["ready", "unavailable"]
+    detail: str | None = None

@@ -25,3 +25,9 @@ class Settings(BaseSettings):
 
     ingest_max_bytes: int = 1_048_576
     """Largest `POST /v1/ingest` body in bytes (else 413)."""
+
+    clock_skew_threshold_s: float = 60.0
+    """A batch with a Sample this many seconds ahead of server time is logged and counted."""
+
+    db_timeout_s: float = 5.0
+    """How long a request waits for a database connection before answering 503."""

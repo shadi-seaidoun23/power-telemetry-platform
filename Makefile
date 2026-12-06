@@ -3,7 +3,7 @@ ENV_FILE := $(if $(wildcard .env),.env,.env.example)
 COMPOSE  := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
 UV       ?= uv
 
-.PHONY: up down lint typecheck test seed-node simulate
+.PHONY: up down lint typecheck test seed-node simulate latency
 
 # Build and start the API and TimescaleDB, waiting until both are healthy.
 up:
@@ -36,3 +36,7 @@ DURATION ?= 15
 API_URL  ?= http://127.0.0.1:8000
 simulate:
 	$(UV) run python -m ptp_simulator --api-url $(API_URL) --token $(TOKEN) --duration $(DURATION)
+
+# Print p50/p99 end-to-end latency and Samples per minute from the running API's /metrics.
+latency:
+	$(UV) run python -m ptp_api.latency_report --url $(API_URL)/metrics
