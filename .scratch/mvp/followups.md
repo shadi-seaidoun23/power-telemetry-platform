@@ -10,3 +10,4 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - Compose healthcheck could use `/readyz` instead of `/healthz`. (Raised by ticket 11.)
 - A Node that loses its credentials file cannot re-register under the same name (409). (Raised by ticket 03.)
 - Ingest does not check Samples against the Node's declared Capabilities. (Raised by ticket 03.)
+- Simulator exit log does not mention the stopped-on-401 state. (Raised by ticket 15.)
