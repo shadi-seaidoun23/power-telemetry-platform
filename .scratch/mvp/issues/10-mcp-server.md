@@ -12,3 +12,7 @@
 - [ ] API URL is configurable; API errors become clear tool errors, not crashes
 - [ ] Each tool is tested through the in-memory MCP client against a running API with seeded data
 - [ ] README shows the Claude Desktop config snippet and three example questions
+
+## Comments
+
+- 2026-12-06 (lead, from ticket 06): `get_metrics` must pass `resolution` through and turn the read API's 422 (too many points / bad resolution) into a clear tool error suggesting a coarser resolution.
