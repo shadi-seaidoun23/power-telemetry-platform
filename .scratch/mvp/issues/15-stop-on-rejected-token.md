@@ -24,6 +24,6 @@ What changed (only `edge/sender`):
 Verification:
 - New tests at the fake-API seam: `test_reliable_sender.py` `test_a_rejected_token_mid_run_stops_sending_and_keeps_every_batch_spooled`, `test_a_rejected_token_is_logged_once_not_once_per_batch`, `test_a_restart_with_a_valid_token_delivers_every_spooled_batch_once`, `test_while_stopped_new_batches_are_spooled_up_to_the_cap`; `test_metrics.py` `test_a_rejected_token_shows_as_stopped_and_is_not_counted_as_rejected`. 401 removed from the "other 4xx are dropped" parametrisation.
 - Mutation check: removing the stopped guard in `pump()` fails 3 of the new tests.
-- `make test` (ruff check + format, mypy --strict on 44 files, pytest): **86 passed**.
+- `make test` (ruff check + format, mypy --strict, pytest): **86 passed** on the branch; after merging integration/mvp 6c268c6 (ticket 03): mypy on 46 files clean, **101 passed**.
 
 Open: the simulator's exit log does not mention the stopped state yet (left alone because ticket 03 is changing the simulator startup); the metric and the single ERROR line cover it.
