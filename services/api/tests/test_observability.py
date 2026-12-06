@@ -3,7 +3,7 @@
 import io
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -15,16 +15,17 @@ from prometheus_client.parser import text_string_to_metric_families
 from ptp_api.latency_report import summarize
 from ptp_api.logs import configure_logging
 from ptp_api.main import create_app
-from ptp_api.nodes import NodeCredentials
 from ptp_api.settings import Settings
+from ptp_contracts import NodeCredentials
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def own_api(api_settings: Settings) -> Iterator[TestClient]:
+def own_api(api_settings: Settings, pause_policies: Callable[[], None]) -> Iterator[TestClient]:
     """An API of its own, so its counters start at zero (same database as `api`)."""
     with TestClient(create_app(api_settings)) as client:
+        pause_policies()  # this app's startup scheduled them again
         yield client
 
 

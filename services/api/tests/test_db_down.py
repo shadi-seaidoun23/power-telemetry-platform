@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
 
 from ptp_api.main import create_app
-from ptp_api.nodes import seed_node
 from ptp_api.settings import Settings
 
 pytestmark = pytest.mark.integration
@@ -28,8 +27,11 @@ def test_readyz_and_ingest_answer_503_while_the_database_is_down(
     db = own_timescale
     url = db.get_connection_url()
     with TestClient(create_app(Settings(database_url=url, db_timeout_s=1.0))) as api:
-        node = seed_node(url, name="db-down-node", kind="simulated")
-        auth = {"Authorization": f"Bearer {node.token}"}
+        registered = api.post(
+            "/v1/nodes/register",
+            json={"name": "db-down-node", "kind": "simulated", "capabilities": {"metrics": []}},
+        )
+        auth = {"Authorization": f"Bearer {registered.json()['token']}"}
         assert api.get("/readyz").status_code == 200
         assert api.get("/readyz").json() == {"status": "ready"}
         assert api.post("/v1/ingest", json=a_batch(), headers=auth).status_code == 200

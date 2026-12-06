@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from ptp_api.nodes import NodeCredentials
+from ptp_contracts import NodeCredentials
 
 pytestmark = pytest.mark.integration
 

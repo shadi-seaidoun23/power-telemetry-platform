@@ -8,3 +8,5 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - Sender drop counters reset on restart: DECIDED by owner 2026-12-06: keep as is (process-lifetime counters; metrics history keeps totals). No work. (Raised by ticket 05.)
 - Clock-skew threshold (60 s) and latency histogram buckets are guesses; revisit with real numbers in ticket 14. (Raised by ticket 11.)
 - Compose healthcheck could use `/readyz` instead of `/healthz`. (Raised by ticket 11.)
+- A Node that loses its credentials file cannot re-register under the same name (409). (Raised by ticket 03.)
+- Ingest does not check Samples against the Node's declared Capabilities. (Raised by ticket 03.)

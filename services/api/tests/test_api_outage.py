@@ -17,9 +17,8 @@ import pytest
 import uvicorn
 
 from ptp_api.main import create_app
-from ptp_api.nodes import NodeCredentials
 from ptp_api.settings import Settings
-from ptp_contracts import Sample
+from ptp_contracts import NodeCredentials, Sample
 from ptp_sender import SenderConfig, build_sender
 from ptp_simulator import IdleScenario, run
 

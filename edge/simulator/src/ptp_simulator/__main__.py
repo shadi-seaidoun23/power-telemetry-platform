@@ -1,11 +1,10 @@
-"""Run one Simulated node: `python -m ptp_simulator --token TOKEN --duration 15`.
+"""Run one Simulated node: `python -m ptp_simulator --name sim-1 --duration 15`.
 
-The Node must already exist (`python -m ptp_api.seed_node`, or `make seed-node`) until
-registration arrives in ticket 03.
+On startup the Node registers itself with its scenario's Capabilities. Its ID and token are
+kept in a credentials file, so a restart re-registers the same Node.
 """
 
 import argparse
-import contextlib
 import dataclasses
 import logging
 import os
@@ -13,18 +12,25 @@ from pathlib import Path
 
 import httpx2
 
-from ptp_sender import SenderConfig, SenderMetrics, build_sender
-from ptp_simulator.runner import run
+from ptp_sender import SenderConfig
+from ptp_simulator.runner import start
 from ptp_simulator.scenarios import SCENARIOS
+
+
+def default_credentials_dir() -> Path:
+    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+    return Path(state) / "ptp" / "nodes"
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run one Simulated node.")
     parser.add_argument("--api-url", default=os.environ.get("PTP_API_URL", "http://127.0.0.1:8000"))
+    parser.add_argument("--name", default="sim-1", help="The Node's name (default: sim-1).")
     parser.add_argument(
-        "--token",
-        default=os.environ.get("PTP_NODE_TOKEN"),
-        help="The Node's token (default: $PTP_NODE_TOKEN).",
+        "--credentials-file",
+        type=Path,
+        help="Where the Node's ID and token are kept (default: "
+        "$XDG_STATE_HOME/ptp/nodes/<name>.json, else ~/.local/state/ptp/nodes/<name>.json).",
     )
     parser.add_argument("--scenario", choices=sorted(SCENARIOS), default="idle")
     parser.add_argument("--duration", type=float, help="Seconds to run (default: until Ctrl-C).")
@@ -42,8 +48,7 @@ def main(argv: list[str] | None = None) -> None:
         "(default: $PTP_SENDER_METRICS_PORT, else off).",
     )
     args = parser.parse_args(argv)
-    if not args.token:
-        parser.error("a Node token is required: --token or $PTP_NODE_TOKEN")
+    credentials_file = args.credentials_file or default_credentials_dir() / f"{args.name}.json"
     overrides = {
         key: value
         for key, value in {
@@ -61,19 +66,23 @@ def main(argv: list[str] | None = None) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     with httpx2.Client(base_url=args.api_url, timeout=10.0) as http:
-        sender, delivery = build_sender(config, http, args.token)
-        if args.metrics_port:
-            SenderMetrics(delivery).serve(args.metrics_port)
-        with contextlib.suppress(KeyboardInterrupt):
-            run(SCENARIOS[args.scenario](seed=args.seed), sender, duration_s=args.duration)
-        logging.info(
-            "stopped: %d batches delivered, %d waiting in the spool, %d dropped (spool full), "
-            "%d rejected",
-            delivery.delivered_batches,
-            delivery.spool_depth,
-            delivery.dropped_batches,
-            delivery.rejected_batches,
+        _, delivery = start(
+            http,
+            SCENARIOS[args.scenario](seed=args.seed),
+            name=args.name,
+            credentials_file=credentials_file,
+            config=config,
+            duration_s=args.duration,
+            metrics_port=args.metrics_port,
         )
+    logging.info(
+        "stopped: %d batches delivered, %d waiting in the spool, %d dropped (spool full), "
+        "%d rejected",
+        delivery.delivered_batches,
+        delivery.spool_depth,
+        delivery.dropped_batches,
+        delivery.rejected_batches,
+    )
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ptp_api.main import create_app
-from ptp_api.nodes import NodeCredentials
 from ptp_api.settings import Settings
+from ptp_contracts import NodeCredentials
 
 pytestmark = pytest.mark.integration
 

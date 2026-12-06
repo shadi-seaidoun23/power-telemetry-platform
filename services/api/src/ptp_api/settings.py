@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Refresh policy start offsets, as set in migration 0006_downsampling_and_retention.
@@ -51,6 +51,9 @@ class Settings(BaseSettings):
 
     db_timeout_s: float = 5.0
     """How long a request waits for a database connection before answering 503."""
+
+    node_stale_after_s: float = Field(default=60.0, gt=0)
+    """A Node silent for longer than this many seconds is reported as stale."""
 
     @model_validator(mode="after")
     def _retention_outlasts_refresh_windows(self) -> Self:
