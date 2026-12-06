@@ -132,3 +132,22 @@ def test_a_refused_batch_is_counted_as_rejected_not_as_a_send_failure(tmp_path: 
     assert v["ptp_sender_send_failures_total"] == 0
     assert v["ptp_sender_dropped_batches_total"] == 0
     assert v["ptp_sender_spool_depth_batches"] == 0
+
+
+def test_a_rejected_token_shows_as_stopped_and_is_not_counted_as_rejected(
+    tmp_path: Path,
+) -> None:
+    api, clock = FakeApi(), Clock()
+    sender, _, metrics = edge_sender(api, clock, tmp_path)
+    send_batch(sender, clock)
+    assert values(metrics)["ptp_sender_stopped_token_rejected"] == 0
+
+    api.status = 401
+    send_batch(sender, clock)
+    send_batch(sender, clock)
+
+    v = values(metrics)
+    assert v["ptp_sender_stopped_token_rejected"] == 1
+    assert v["ptp_sender_rejected_batches_total"] == 0
+    assert v["ptp_sender_send_failures_total"] == 0
+    assert v["ptp_sender_spool_depth_batches"] == 2

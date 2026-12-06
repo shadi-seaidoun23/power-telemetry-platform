@@ -6,6 +6,10 @@ fitted in the spool. A batch that may succeed later (network error, timeout, 429
 the head of the spool and the next attempt waits an exponentially growing, jittered delay. A
 4xx other than 429 means the API will never take that batch: it is dropped and counted. A batch
 resent after its response was lost keeps its ID, so idempotent ingest stores it once.
+
+A 401 means the Node's token was rejected, not the batch: the sender logs it once and stops
+sending until the program restarts, keeping that batch and every later one in the spool (up to
+its cap), so a restart with a valid token delivers them all.
 """
 
 import logging
@@ -56,6 +60,7 @@ class ReliableSender:
         self._rejected_batches = 0
         self._delivered_batches = 0
         self._delivered_samples = 0
+        self._stopped_on_rejected_token = False
 
     def send(self, batch: SampleBatch) -> None:
         """Queue a batch behind any waiting ones and send what is due."""
@@ -63,8 +68,11 @@ class ReliableSender:
         self.pump()
 
     def pump(self) -> None:
-        """Send waiting batches, oldest first, unless a retry delay is still running."""
-        if self._clock() < self._next_attempt:
+        """Send waiting batches, oldest first, unless a retry delay is still running.
+
+        Does nothing once the API has rejected the Node's token.
+        """
+        if self._stopped_on_rejected_token or self._clock() < self._next_attempt:
             return
         while (head := self._spool.peek()) is not None:
             try:
@@ -83,6 +91,15 @@ class ReliableSender:
                 )
                 return
             except IngestRejected as exc:
+                if exc.status_code == 401:
+                    self._stopped_on_rejected_token = True
+                    log.error(
+                        "the API rejected this Node's token (%s); sending stopped, %d batches "
+                        "kept in the spool. Fix the token and restart to deliver them.",
+                        exc,
+                        self._spool.depth,
+                    )
+                    return
                 self._rejected_batches += 1
                 log.error("batch %s rejected (%s); dropped", head.batch_id, exc)
             else:
@@ -90,6 +107,11 @@ class ReliableSender:
                 self._delivered_samples += len(head.samples)
             self._failures_in_a_row = 0
             self._spool.pop()
+
+    @property
+    def stopped_on_rejected_token(self) -> bool:
+        """True once the API answered 401: nothing more is sent until the program restarts."""
+        return self._stopped_on_rejected_token
 
     @property
     def spool_depth(self) -> int:
@@ -116,7 +138,7 @@ class ReliableSender:
 
     @property
     def rejected_batches(self) -> int:
-        """Batches the API refused with a 4xx other than 429; not retried."""
+        """Batches the API refused with a 4xx other than 401 or 429; dropped, not retried."""
         return self._rejected_batches
 
     @property

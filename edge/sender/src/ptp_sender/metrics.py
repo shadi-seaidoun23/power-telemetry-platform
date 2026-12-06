@@ -6,7 +6,9 @@ sender itself counts:
 - a send failure is an attempt that failed and will be retried (API unreachable, 429, 5xx);
   the batch stays in the spool, so it is not a drop;
 - a dropped batch is one the spool discarded because it was full (or unreadable);
-- a rejected batch is one the API refused with another 4xx, counted on its own.
+- a rejected batch is one the API refused with another 4xx, counted on its own;
+- `ptp_sender_stopped_token_rejected` is 1 once the API answered 401 (the Node's token was
+  rejected): the sender has stopped and keeps spooling until the program restarts.
 `serve()` exposes them over HTTP.
 """
 
@@ -40,7 +42,7 @@ class _DeliveryCollector(Collector):
         )
         yield CounterMetricFamily(
             "ptp_sender_rejected_batches",
-            "Batches the API refused with a 4xx other than 429; dropped, not retried.",
+            "Batches the API refused with a 4xx other than 401 or 429; dropped, not retried.",
             value=d.rejected_batches,
         )
         yield CounterMetricFamily(
@@ -52,6 +54,11 @@ class _DeliveryCollector(Collector):
             "ptp_sender_dropped_samples",
             "Samples in batches the spool discarded because it was full.",
             value=d.dropped_samples,
+        )
+        yield GaugeMetricFamily(
+            "ptp_sender_stopped_token_rejected",
+            "1 once the API rejected the Node's token (401): sending stopped until restart.",
+            value=int(d.stopped_on_rejected_token),
         )
         yield GaugeMetricFamily(
             "ptp_sender_spool_depth_batches",

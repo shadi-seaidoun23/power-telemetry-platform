@@ -1,6 +1,7 @@
 """The reliable sender against a fake `POST /v1/ingest`: retries, backoff, spooling, draining."""
 
 import json
+import logging
 import random
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -147,7 +148,7 @@ def test_429_and_server_errors_are_retried(
     assert sender.rejected_batches == 0
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 413, 422])
+@pytest.mark.parametrize("status", [400, 403, 413, 422])
 def test_other_4xx_errors_are_not_retried_and_do_not_block_later_batches(
     status: int, api: FakeApi, clock: FakeClock, tmp_path: Path
 ) -> None:
@@ -226,3 +227,78 @@ def test_a_long_outage_keeps_the_newest_data_and_counts_what_was_dropped(
     assert api.stored == [b.batch_id for b in batches[5:]]
     assert sender.dropped_batches == 5
     assert sender.dropped_samples == 20
+
+
+def test_a_rejected_token_mid_run_stops_sending_and_keeps_every_batch_spooled(
+    api: FakeApi, clock: FakeClock, tmp_path: Path
+) -> None:
+    sender = make_sender(api, clock, tmp_path)
+    delivered, refused, later = batch(), batch(), [batch() for _ in range(3)]
+    sender.send(delivered)
+
+    api.status = 401
+    sender.send(refused)
+    api.status = 200  # even if the API would take them now, a stopped sender does not try
+    for b in later:
+        clock.now += 600
+        sender.send(b)
+        sender.pump()
+
+    assert api.stored == [delivered.batch_id]
+    assert len(api.attempts) == 2
+    assert sender.stopped_on_rejected_token
+    assert sender.rejected_batches == 0
+    assert sender.spool_depth == 4
+
+
+def test_a_rejected_token_is_logged_once_not_once_per_batch(
+    api: FakeApi, clock: FakeClock, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    sender = make_sender(api, clock, tmp_path)
+    api.status = 401
+
+    for _ in range(5):
+        sender.send(batch())
+        clock.now += 600
+
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1
+    assert "token" in errors[0].getMessage()
+
+
+def test_a_restart_with_a_valid_token_delivers_every_spooled_batch_once(
+    api: FakeApi, clock: FakeClock, tmp_path: Path
+) -> None:
+    first = make_sender(api, clock, tmp_path / "spool")
+    batches = [batch() for _ in range(5)]
+    first.send(batches[0])
+    api.status = 401
+    for b in batches[1:]:
+        first.send(b)
+        clock.now += 600
+    del first
+
+    api.status = 200  # the token was fixed
+    second = make_sender(api, clock, tmp_path / "spool")
+    second.pump()
+
+    assert api.stored == [b.batch_id for b in batches]
+    assert second.spool_depth == 0
+    assert not second.stopped_on_rejected_token
+
+
+def test_while_stopped_new_batches_are_spooled_up_to_the_cap(
+    api: FakeApi, clock: FakeClock, tmp_path: Path
+) -> None:
+    one = len(batch(4).model_dump_json().encode())
+    sender = make_sender(api, clock, tmp_path, max_bytes=3 * one)
+    batches = [batch(4) for _ in range(5)]
+    api.status = 401
+
+    for b in batches:
+        sender.send(b)
+
+    assert sender.stopped_on_rejected_token
+    assert sender.spool_depth == 3
+    assert sender.dropped_batches == 2
+    assert len(api.attempts) == 1
