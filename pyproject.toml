@@ -3,17 +3,19 @@ name = "power-telemetry-platform"
 version = "0.1.0"
 description = "Power & Telemetry Monitoring Platform (uv workspace root)"
 requires-python = ">=3.12"
-dependencies = ["ptp-api", "ptp-contracts"]
+dependencies = ["ptp-api", "ptp-contracts", "ptp-sender", "ptp-simulator"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["services/api", "packages/contracts"]
+members = ["services/api", "packages/contracts", "edge/sender", "edge/simulator"]
 
 [tool.uv.sources]
 ptp-api = { workspace = true }
 ptp-contracts = { workspace = true }
+ptp-sender = { workspace = true }
+ptp-simulator = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -34,19 +36,19 @@ extend-exclude = [".scratch", "docs"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ptp_api", "ptp_contracts"]
+known-first-party = ["ptp_api", "ptp_contracts", "ptp_sender", "ptp_simulator"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
-files = ["services", "packages"]
+files = ["services", "packages", "edge"]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["services", "packages"]
+testpaths = ["services", "packages", "edge"]
 addopts = "-ra --import-mode=importlib"
 markers = ["integration: needs Docker (Testcontainers)"]

@@ -19,3 +19,9 @@ class Settings(BaseSettings):
     """Interface the API listens on (Compose sets 0.0.0.0 inside the container)."""
 
     port: int = 8000
+
+    ingest_max_samples: int = 5000
+    """Largest number of Samples one `POST /v1/ingest` batch may carry (else 413)."""
+
+    ingest_max_bytes: int = 1_048_576
+    """Largest `POST /v1/ingest` body in bytes (else 413)."""
