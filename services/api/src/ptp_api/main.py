@@ -6,7 +6,7 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,10 +14,19 @@ from psycopg import Connection
 from psycopg_pool import ConnectionPool
 from pydantic import AwareDatetime, ValidationError
 
-from ptp_api import samples
+from ptp_api import nodes, samples
 from ptp_api.migrations import migrate
 from ptp_api.settings import Settings
-from ptp_contracts import Health, IngestResult, MetricName, MetricSeries, SampleBatch
+from ptp_contracts import (
+    Health,
+    IngestResult,
+    MetricName,
+    MetricSeries,
+    Node,
+    NodeCredentials,
+    NodeRegistration,
+    SampleBatch,
+)
 
 SERVICE_VERSION = version("ptp-api")
 
@@ -69,6 +78,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz", response_model=Health, tags=["platform"])
     def healthz() -> Health:
         return Health(version=SERVICE_VERSION)
+
+    @app.post(
+        "/v1/nodes/register",
+        response_model=NodeCredentials,
+        status_code=status.HTTP_201_CREATED,
+        tags=["nodes"],
+        summary="Register a Node with its Capabilities, or re-register it with its token",
+        responses={
+            200: {"description": "Re-registered: the Node's Capabilities were replaced"},
+            401: {"description": "The token given belongs to no Node"},
+            409: {"description": "Name taken by another Node, or a unit differs from the catalog"},
+        },
+    )
+    def register_node(
+        conn: Db,
+        reg: NodeRegistration,
+        response: Response,
+        creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    ) -> NodeCredentials:
+        try:
+            result, created = nodes.register(
+                conn, reg, None if creds is None else creds.credentials
+            )
+        except nodes.UnknownToken:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                detail="The token belongs to no Node; register without one to get a new Node.",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from None
+        except nodes.NameTaken:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail=f"A Node named {reg.name!r} already exists; re-register it with its"
+                " token, or choose another name.",
+            ) from None
+        except nodes.UnitConflict as exc:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail="Units differ from the metric catalog: "
+                + "; ".join(
+                    f"{metric} is in {known!r}, not {declared!r}"
+                    for metric, known, declared in exc.conflicts
+                ),
+            ) from None
+        if not created:
+            response.status_code = status.HTTP_200_OK
+        return result
+
+    @app.get(
+        "/v1/nodes",
+        response_model=list[Node],
+        tags=["read"],
+        summary="Every Node: kind, Capabilities, last-seen time and whether it is stale",
+    )
+    def list_nodes(conn: Db) -> list[Node]:
+        return nodes.list_all(conn, stale_after_s=settings.node_stale_after_s)
+
+    @app.get(
+        "/v1/nodes/{node_id}",
+        response_model=Node,
+        tags=["read"],
+        summary="One Node: kind, Capabilities, last-seen time and whether it is stale",
+        responses={404: {"description": "No such Node"}},
+    )
+    def node_detail(conn: Db, node_id: UUID) -> Node:
+        node = nodes.get(conn, node_id, stale_after_s=settings.node_stale_after_s)
+        if node is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No Node with ID {node_id}.")
+        return node
 
     @app.post(
         "/v1/ingest",

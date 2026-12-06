@@ -3,13 +3,19 @@
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Protocol
 
-from ptp_contracts import Sample
-from ptp_sender import BatchingSender
+import httpx2
+
+from ptp_contracts import Capabilities, NodeCredentials, NodeRegistration, Sample
+from ptp_sender import BatchingSender, IngestClient, register
 
 
 class Scenario(Protocol):
+    @property
+    def capabilities(self) -> Capabilities: ...
+
     def samples_at(self, time: datetime) -> list[Sample]: ...
 
 
@@ -37,3 +43,22 @@ def run(
             sleep(interval_s)
     finally:
         sender.flush()
+
+
+def start(
+    http: httpx2.Client,
+    scenario: Scenario,
+    *,
+    name: str,
+    credentials_file: Path,
+    duration_s: float | None = None,
+    wall: Callable[[], datetime] = _utc_now,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> NodeCredentials:
+    """Start a Simulated node: register it with the scenario's Capabilities, then run."""
+    registration = NodeRegistration(name=name, kind="simulated", capabilities=scenario.capabilities)
+    creds = register(http, registration, credentials_file)
+    sender = BatchingSender(IngestClient(http, creds.token).send, clock=clock)
+    run(scenario, sender, duration_s=duration_s, wall=wall, sleep=sleep)
+    return creds

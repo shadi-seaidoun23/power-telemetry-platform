@@ -1,6 +1,14 @@
 """Shared API contract models."""
 
 from ptp_contracts.health import Health
+from ptp_contracts.nodes import (
+    Capabilities,
+    MetricCapability,
+    Node,
+    NodeCredentials,
+    NodeKind,
+    NodeRegistration,
+)
 from ptp_contracts.samples import (
     IngestResult,
     MetricName,
@@ -11,10 +19,16 @@ from ptp_contracts.samples import (
 )
 
 __all__ = [
+    "Capabilities",
     "Health",
     "IngestResult",
+    "MetricCapability",
     "MetricName",
     "MetricSeries",
+    "Node",
+    "NodeCredentials",
+    "NodeKind",
+    "NodeRegistration",
     "Sample",
     "SampleBatch",
     "SeriesPoint",

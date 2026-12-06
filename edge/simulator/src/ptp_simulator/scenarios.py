@@ -3,13 +3,24 @@
 import random
 from datetime import datetime
 
-from ptp_contracts import Sample
+from ptp_contracts import Capabilities, MetricCapability, Sample
+
+# What a Simulated node reports, as if a Collector had found these Sources on a desktop.
+DESKTOP = Capabilities(
+    metrics=[
+        MetricCapability(name="cpu.package.power_w", unit="W", source="powercap"),
+        MetricCapability(name="cpu.util_pct", unit="%", source="psutil"),
+        MetricCapability(name="cpu.temp_c", unit="°C", source="hwmon"),
+        MetricCapability(name="mem.used_pct", unit="%", source="psutil"),
+    ]
+)
 
 
 class IdleScenario:
     """A desktop doing nothing much: low, noisy power and load, a steady temperature."""
 
     name = "idle"
+    capabilities = DESKTOP
 
     def __init__(self, seed: int | None = None) -> None:
         self._rng = random.Random(seed)

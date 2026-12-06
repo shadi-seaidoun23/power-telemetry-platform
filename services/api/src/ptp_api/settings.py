@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -25,3 +26,6 @@ class Settings(BaseSettings):
 
     ingest_max_bytes: int = 1_048_576
     """Largest `POST /v1/ingest` body in bytes (else 413)."""
+
+    node_stale_after_s: float = Field(default=60.0, gt=0)
+    """A Node silent for longer than this many seconds is reported as stale."""

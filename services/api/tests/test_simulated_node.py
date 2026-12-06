@@ -1,17 +1,20 @@
-"""Seam 1 end to end: a Simulated node's Samples, sent by the edge sender, read back via `/v1`."""
+"""Seam 1 end to end: a Simulated node registers, sends Samples through the edge sender, and
+both show up through `/v1`."""
 
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ptp_api.nodes import NodeCredentials
-from ptp_sender import BatchingSender, IngestClient
-from ptp_simulator import IdleScenario, run
+from ptp_simulator import IdleScenario, start
 
 pytestmark = pytest.mark.integration
 
 T0 = datetime(2026, 11, 30, 9, tzinfo=UTC)
+IDLE_METRICS = ["cpu.package.power_w", "cpu.temp_c", "cpu.util_pct", "mem.used_pct"]
 
 
 class FakeTime:
@@ -28,16 +31,36 @@ class FakeTime:
         self.elapsed += seconds
 
 
-def test_an_idle_simulated_node_run_is_readable_through_the_api(
-    api: TestClient, node: NodeCredentials
-) -> None:
+def start_idle(api: TestClient, name: str, credentials: Path, duration_s: float = 15) -> str:
     time = FakeTime()
-    sender = BatchingSender(IngestClient(api, node.token).send, clock=time.monotonic)
+    creds = start(
+        api,
+        IdleScenario(seed=3),
+        name=name,
+        credentials_file=credentials,
+        duration_s=duration_s,
+        wall=time.wall,
+        sleep=time.sleep,
+        clock=time.monotonic,
+    )
+    return str(creds.node_id)
 
-    run(IdleScenario(seed=3), sender, duration_s=15, wall=time.wall, sleep=time.sleep)
 
+def nodes_named(api: TestClient, name: str) -> list[dict[str, Any]]:
+    return [n for n in api.get("/v1/nodes").json() if n["name"] == name]
+
+
+def test_a_simulated_node_registers_on_startup_and_its_run_is_readable(
+    api: TestClient, tmp_path: Path
+) -> None:
+    node_id = start_idle(api, "sim-e2e", tmp_path / "sim-e2e.json")
+
+    node = api.get(f"/v1/nodes/{node_id}").json()
+    assert node["kind"] == "simulated"
+    assert sorted(m["name"] for m in node["capabilities"]["metrics"]) == IDLE_METRICS
+    assert node["last_seen_at"] is not None
     response = api.get(
-        f"/v1/nodes/{node.node_id}/metrics",
+        f"/v1/nodes/{node_id}/metrics",
         params={
             "metric": "cpu.package.power_w",
             "start": T0.isoformat(),
@@ -45,8 +68,36 @@ def test_an_idle_simulated_node_run_is_readable_through_the_api(
         },
     )
     assert response.status_code == 200
-    points = response.json()["points"]
-    assert [datetime.fromisoformat(p["time"]) for p in points] == [
+    series = response.json()
+    assert series["unit"] == "W"
+    assert [datetime.fromisoformat(p["time"]) for p in series["points"]] == [
         T0 + timedelta(seconds=i) for i in range(15)
     ]
-    assert all(3.0 <= p["value"] <= 20.0 for p in points)
+    assert all(3.0 <= p["value"] <= 20.0 for p in series["points"])
+
+
+def test_a_restarted_simulated_node_re_registers_as_the_same_node(
+    api: TestClient, tmp_path: Path
+) -> None:
+    credentials = tmp_path / "sim-restart.json"
+
+    first = start_idle(api, "sim-restart", credentials, duration_s=1)
+    second = start_idle(api, "sim-restart", credentials, duration_s=1)
+
+    assert second == first
+    assert [n["node_id"] for n in nodes_named(api, "sim-restart")] == [first]
+
+
+def test_a_simulated_node_whose_saved_token_is_unknown_registers_anew(
+    api: TestClient, tmp_path: Path
+) -> None:
+    # As after `make down V=1`: the platform forgot the Node, the edge still has its file.
+    credentials = tmp_path / "sim-forgotten.json"
+    credentials.write_text(
+        json.dumps({"node_id": "00000000-0000-4000-8000-000000000000", "token": "forgotten"})
+    )
+
+    node_id = start_idle(api, "sim-forgotten", credentials, duration_s=1)
+
+    assert [n["node_id"] for n in nodes_named(api, "sim-forgotten")] == [node_id]
+    assert json.loads(credentials.read_text())["node_id"] == node_id

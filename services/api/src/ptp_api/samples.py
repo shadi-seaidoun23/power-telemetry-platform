@@ -18,7 +18,20 @@ def authenticate(conn: Connection, token: str) -> UUID | None:
 
 
 def store_batch(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestResult:
-    """Store a batch once: a batch ID this Node already sent is reported, not stored again."""
+    """Store a batch once: a batch ID this Node already sent is reported, not stored again.
+
+    Either way the Node has been heard from, so its last-seen time moves to now.
+    """
+    result = _store_once(conn, node_id, batch)
+    # Its own short statement, so concurrent batches of one Node don't queue on the Node's row.
+    conn.execute(
+        "UPDATE nodes SET last_seen_at = greatest(last_seen_at, clock_timestamp()) WHERE id = %s",
+        (node_id,),
+    )
+    return result
+
+
+def _store_once(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestResult:
     with conn.transaction():
         # Concurrent copies of one batch wait on this row's key; only the first stores Samples.
         row = conn.execute(
