@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
@@ -16,8 +16,16 @@ from pydantic import AwareDatetime, ValidationError
 
 from ptp_api import samples
 from ptp_api.migrations import migrate
+from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
-from ptp_contracts import Health, IngestResult, MetricName, MetricSeries, SampleBatch
+from ptp_contracts import (
+    Health,
+    IngestResult,
+    MetricName,
+    MetricSeries,
+    Resolution,
+    SampleBatch,
+)
 
 SERVICE_VERSION = version("ptp-api")
 
@@ -38,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         migrate(settings.database_url)
+        apply_retention(settings)
         pool.open(wait=True)
         try:
             yield
@@ -121,7 +130,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response_model=MetricSeries,
         tags=["read"],
         summary="One metric of one Node over [start, end)",
-        responses={404: {"description": "No such Node"}},
+        responses={
+            404: {"description": "No such Node"},
+            422: {"description": "Invalid parameters, or more points than one response carries"},
+        },
     )
     def node_metrics(
         conn: Db,
@@ -129,7 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         metric: Annotated[str, MetricName, Query()],
         start: AwareDatetime,
         end: AwareDatetime,
-        resolution: Literal["raw"] = "raw",
+        resolution: Resolution = "raw",
     ) -> MetricSeries:
         if end <= start:
             raise HTTPException(
@@ -137,7 +149,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         if not samples.node_exists(conn, node_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No Node with ID {node_id}.")
-        unit, points = samples.read_raw(conn, node_id, metric, start, end)
+        try:
+            unit, points = samples.read_series(
+                conn, node_id, metric, start, end, resolution, settings.read_max_points
+            )
+        except samples.TooManyPoints:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"More than {settings.read_max_points} points in this window at"
+                f" `{resolution}` resolution. {_COARSER_HINT[resolution]}",
+            ) from None
         return MetricSeries(
             node_id=node_id,
             metric=metric,
@@ -149,6 +170,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return app
+
+
+_COARSER_HINT: dict[Resolution, str] = {
+    "raw": "Use a coarser `resolution` (`1m` or `1h`) or a shorter window.",
+    "1m": "Use a coarser `resolution` (`1h`) or a shorter window.",
+    "1h": "Use a shorter window.",
+}
 
 
 def _too_large(detail: str) -> HTTPException:
