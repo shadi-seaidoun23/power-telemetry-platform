@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ptp_sender import SenderConfig
 from ptp_simulator import IdleScenario, start
 
 pytestmark = pytest.mark.integration
@@ -33,16 +34,18 @@ class FakeTime:
 
 def start_idle(api: TestClient, name: str, credentials: Path, duration_s: float = 15) -> str:
     time = FakeTime()
-    creds = start(
+    creds, delivery = start(
         api,
         IdleScenario(seed=3),
         name=name,
         credentials_file=credentials,
+        config=SenderConfig(spool_dir=credentials.with_suffix(".spool")),
         duration_s=duration_s,
         wall=time.wall,
         sleep=time.sleep,
         clock=time.monotonic,
     )
+    assert delivery.spool_depth == 0
     return str(creds.node_id)
 
 

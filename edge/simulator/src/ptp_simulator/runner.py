@@ -1,5 +1,6 @@
 """Drive a scenario once a second and hand its Samples to the edge sender."""
 
+import contextlib
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -9,14 +10,18 @@ from typing import Protocol
 import httpx2
 
 from ptp_contracts import Capabilities, NodeCredentials, NodeRegistration, Sample
-from ptp_sender import BatchingSender, IngestClient, register
+from ptp_sender import BatchingSender, ReliableSender, SenderConfig, build_sender, register
 
 
 class Scenario(Protocol):
+    def samples_at(self, time: datetime) -> list[Sample]: ...
+
+
+class NodeScenario(Scenario, Protocol):
+    """A scenario that also says which Capabilities its Simulated node registers."""
+
     @property
     def capabilities(self) -> Capabilities: ...
-
-    def samples_at(self, time: datetime) -> list[Sample]: ...
 
 
 def _utc_now() -> datetime:
@@ -47,18 +52,24 @@ def run(
 
 def start(
     http: httpx2.Client,
-    scenario: Scenario,
+    scenario: NodeScenario,
     *,
     name: str,
     credentials_file: Path,
+    config: SenderConfig,
     duration_s: float | None = None,
     wall: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
-) -> NodeCredentials:
-    """Start a Simulated node: register it with the scenario's Capabilities, then run."""
+) -> tuple[NodeCredentials, ReliableSender]:
+    """Start a Simulated node: register it with the scenario's Capabilities, then run it
+    until `duration_s` has passed or Ctrl-C.
+
+    Returns the Node's credentials and its sender, whose counters say how delivery went.
+    """
     registration = NodeRegistration(name=name, kind="simulated", capabilities=scenario.capabilities)
     creds = register(http, registration, credentials_file)
-    sender = BatchingSender(IngestClient(http, creds.token).send, clock=clock)
-    run(scenario, sender, duration_s=duration_s, wall=wall, sleep=sleep)
-    return creds
+    sender, delivery = build_sender(config, http, creds.token, clock=clock)
+    with contextlib.suppress(KeyboardInterrupt):
+        run(scenario, sender, duration_s=duration_s, wall=wall, sleep=sleep)
+    return creds, delivery

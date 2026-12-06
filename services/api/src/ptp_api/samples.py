@@ -1,12 +1,13 @@
 """Storing and reading Samples (narrow schema, ADR-0002)."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from psycopg import Connection
+from psycopg import Connection, sql
 
 from ptp_api.nodes import hash_token
-from ptp_contracts import IngestResult, SampleBatch, SeriesPoint
+from ptp_contracts import IngestResult, Resolution, RollupPoint, SampleBatch, SeriesPoint
 
 
 def authenticate(conn: Connection, token: str) -> UUID | None:
@@ -73,16 +74,52 @@ def node_exists(conn: Connection, node_id: UUID) -> bool:
     return conn.execute("SELECT 1 FROM nodes WHERE id = %s", (node_id,)).fetchone() is not None
 
 
-def read_raw(
-    conn: Connection, node_id: UUID, metric: str, start: datetime, end: datetime
-) -> tuple[str | None, list[SeriesPoint]]:
-    """The metric's unit and its Samples in [start, end), oldest first."""
+class TooManyPoints(Exception):
+    """The series has more points than one response may carry."""
+
+
+_ROLLUP_VIEWS = {"1m": "samples_1m", "1h": "samples_1h"}
+
+
+def read_series(
+    conn: Connection,
+    node_id: UUID,
+    metric: str,
+    start: datetime,
+    end: datetime,
+    resolution: Resolution,
+    max_points: int,
+) -> tuple[str | None, list[SeriesPoint] | list[RollupPoint]]:
+    """The metric's unit and its points in [start, end), oldest first.
+
+    Raw points are Samples; rollup points are the buckets that start in [start, end).
+    Raises TooManyPoints when there are more than `max_points`.
+    """
     unit_row = conn.execute("SELECT unit FROM metrics WHERE name = %s", (metric,)).fetchone()
-    rows = conn.execute(
-        "SELECT s.time, s.value FROM samples s JOIN metrics m ON m.id = s.metric_id"
-        " WHERE s.node_id = %s AND m.name = %s AND s.time >= %s AND s.time < %s"
-        " ORDER BY s.time",
-        (node_id, metric, start, end),
-    ).fetchall()
     unit = None if unit_row is None else unit_row[0]
-    return unit, [SeriesPoint(time=t, value=v) for t, v in rows]
+    params = (node_id, metric, start, end, max_points + 1)
+    if resolution == "raw":
+        rows = conn.execute(
+            "SELECT s.time, s.value FROM samples s JOIN metrics m ON m.id = s.metric_id"
+            " WHERE s.node_id = %s AND m.name = %s AND s.time >= %s AND s.time < %s"
+            " ORDER BY s.time LIMIT %s",
+            params,
+        ).fetchall()
+        _check_count(rows, max_points)
+        return unit, [SeriesPoint(time=t, value=v) for t, v in rows]
+    query = sql.SQL(
+        "SELECT r.bucket, r.value_avg, r.value_min, r.value_max, r.sample_count"
+        " FROM {} r JOIN metrics m ON m.id = r.metric_id"
+        " WHERE r.node_id = %s AND m.name = %s AND r.bucket >= %s AND r.bucket < %s"
+        " ORDER BY r.bucket LIMIT %s"
+    ).format(sql.Identifier(_ROLLUP_VIEWS[resolution]))
+    rows = conn.execute(query, params).fetchall()
+    _check_count(rows, max_points)
+    return unit, [
+        RollupPoint(time=t, value=avg, min=lo, max=hi, count=n) for t, avg, lo, hi, n in rows
+    ]
+
+
+def _check_count(rows: Sequence[object], max_points: int) -> None:
+    if len(rows) > max_points:
+        raise TooManyPoints

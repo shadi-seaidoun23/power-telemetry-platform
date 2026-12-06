@@ -47,9 +47,25 @@ class IngestResult(BaseModel):
     committed_at: AwareDatetime = Field(description="Server time the batch was committed.")
 
 
+Resolution = Literal["raw", "1m", "1h"]
+"""`raw` serves stored Samples; `1m` and `1h` serve the rollups (one point per bucket)."""
+
+
 class SeriesPoint(BaseModel):
+    """One raw Sample."""
+
     time: AwareDatetime
     value: float
+
+
+class RollupPoint(BaseModel):
+    """One 1-minute or 1-hour bucket of Samples."""
+
+    time: AwareDatetime = Field(description="Start of the bucket.")
+    value: float = Field(description="Average of the bucket's Samples.")
+    min: float
+    max: float
+    count: int = Field(description="Number of Samples in the bucket.")
 
 
 class MetricSeries(BaseModel):
@@ -58,7 +74,10 @@ class MetricSeries(BaseModel):
     node_id: UUID
     metric: str
     unit: str | None = Field(description="Unit from the metric catalog, when known.")
-    resolution: Literal["raw"]
+    resolution: Resolution
     start: AwareDatetime
     end: AwareDatetime
-    points: list[SeriesPoint]
+    points: list[SeriesPoint] | list[RollupPoint] = Field(
+        description="Oldest first. Raw Samples, or for `1m`/`1h` the buckets that start"
+        " in [start, end)."
+    )
