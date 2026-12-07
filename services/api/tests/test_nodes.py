@@ -2,7 +2,6 @@
 
 import hashlib
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Any
@@ -199,12 +198,12 @@ def test_ingest_updates_the_last_seen_time(api: TestClient) -> None:
     assert node["stale"] is False
 
 
+@pytest.mark.usefixtures("api")  # migrated, policy jobs paused; same retention, so they stay so
 def test_a_node_silent_longer_than_the_threshold_is_reported_stale_until_it_sends_again(
-    api_settings: Settings, pause_policies: Callable[[], None]
+    api_settings: Settings,
 ) -> None:
     quick = api_settings.model_copy(update={"node_stale_after_s": 1.0})
     with TestClient(create_app(quick)) as api:
-        pause_policies()  # this app's startup scheduled them again
         creds = register(api, registration())
         api.post("/v1/ingest", json=one_sample(), headers=bearer(creds["token"]))
         assert api.get(f"/v1/nodes/{creds['node_id']}").json()["stale"] is False
