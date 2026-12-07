@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from ptp_contracts import Sample, SampleBatch
+from ptp_contracts import ProcessSnapshot, Sample, SampleBatch
 from ptp_sender import BatchingSender
 
 T0 = datetime(2026, 12, 1, 10, tzinfo=UTC)
@@ -80,3 +80,34 @@ def test_flush_with_nothing_buffered_sends_nothing() -> None:
     sender.flush()
 
     assert sent == []
+
+
+def process(second: int, rank: int = 1) -> ProcessSnapshot:
+    return ProcessSnapshot(
+        time=T0 + timedelta(seconds=second), rank=rank, pid=100, name="make", cpu_pct=50.0
+    )
+
+
+def test_process_snapshots_travel_in_the_same_batch_as_the_samples_of_their_interval() -> None:
+    sender, sent, clock = make_sender()
+
+    sender.add(samples(1), processes=[process(0, 1), process(0, 2)])
+    clock.now += 5
+    sender.add(samples(1), processes=[process(5)])
+    sender.flush()
+
+    assert [len(b.processes) for b in sent] == [2, 1]
+    assert sent[1].processes == [process(5)]
+
+
+def test_process_snapshots_without_samples_wait_for_the_next_batch_with_samples() -> None:
+    sender, sent, clock = make_sender()
+
+    sender.add([], processes=[process(0)])
+    clock.now += 5
+    sender.add([])
+    assert sent == []
+    sender.add(samples(1))
+    sender.flush()
+
+    assert [b.processes for b in sent] == [[process(0)]]

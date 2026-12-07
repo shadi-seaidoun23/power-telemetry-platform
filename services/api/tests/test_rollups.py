@@ -201,6 +201,7 @@ def test_restarting_the_api_keeps_one_retention_policy_per_table_from_config(
             " WHERE j.proc_name = 'policy_retention' ORDER BY 1"
         ).fetchall()
     assert policies == [
+        ("process_snapshots", timedelta(days=5)),  # raw data, kept as long as raw Samples
         ("samples", timedelta(days=5)),
         ("samples_1h", timedelta(days=60)),
         ("samples_1m", timedelta(days=30)),
