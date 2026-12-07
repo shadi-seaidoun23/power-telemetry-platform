@@ -36,20 +36,25 @@ def _store_once(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestRe
     with conn.transaction():
         # Concurrent copies of one batch wait on this row's key; only the first stores Samples.
         row = conn.execute(
-            "INSERT INTO ingest_batches (node_id, batch_id, sample_count, committed_at)"
-            " VALUES (%s, %s, %s, clock_timestamp())"
-            " ON CONFLICT DO NOTHING RETURNING sample_count, committed_at",
-            (node_id, batch.batch_id, len(batch.samples)),
+            "INSERT INTO ingest_batches"
+            " (node_id, batch_id, sample_count, process_count, committed_at)"
+            " VALUES (%s, %s, %s, %s, clock_timestamp())"
+            " ON CONFLICT DO NOTHING RETURNING sample_count, process_count, committed_at",
+            (node_id, batch.batch_id, len(batch.samples), len(batch.processes)),
         ).fetchone()
         if row is None:
             row = conn.execute(
-                "SELECT sample_count, committed_at FROM ingest_batches"
+                "SELECT sample_count, process_count, committed_at FROM ingest_batches"
                 " WHERE node_id = %s AND batch_id = %s",
                 (node_id, batch.batch_id),
             ).fetchone()
             assert row is not None
             return IngestResult(
-                batch_id=batch.batch_id, accepted=row[0], duplicate=True, committed_at=row[1]
+                batch_id=batch.batch_id,
+                accepted=row[0],
+                processes_accepted=row[1],
+                duplicate=True,
+                committed_at=row[2],
             )
 
         names = sorted({s.metric for s in batch.samples})
@@ -65,8 +70,19 @@ def _store_once(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestRe
         ) as copy:
             for s in batch.samples:
                 copy.write_row((s.time, node_id, metric_ids[s.metric], s.value))
+        if batch.processes:
+            with conn.cursor().copy(
+                "COPY process_snapshots (time, node_id, rank, pid, name, cpu_pct, gpu_pct)"
+                " FROM STDIN"
+            ) as copy:
+                for p in batch.processes:
+                    copy.write_row((p.time, node_id, p.rank, p.pid, p.name, p.cpu_pct, p.gpu_pct))
         return IngestResult(
-            batch_id=batch.batch_id, accepted=row[0], duplicate=False, committed_at=row[1]
+            batch_id=batch.batch_id,
+            accepted=row[0],
+            processes_accepted=row[1],
+            duplicate=False,
+            committed_at=row[2],
         )
 
 

@@ -9,6 +9,19 @@ from ptp_contracts.nodes import (
     NodeKind,
     NodeRegistration,
 )
+from ptp_contracts.processes import (
+    ATTRIBUTION_METHOD,
+    ATTRIBUTION_METHOD_DESCRIPTION,
+    Attribution,
+    EfficiencyRanking,
+    InstantSnapshot,
+    ProcessActivity,
+    ProcessAtInstant,
+    ProcessesAround,
+    ProcessShare,
+    ProcessSnapshot,
+    WorkloadEfficiency,
+)
 from ptp_contracts.samples import (
     IngestResult,
     MetricName,
@@ -21,9 +34,14 @@ from ptp_contracts.samples import (
 )
 
 __all__ = [
+    "ATTRIBUTION_METHOD",
+    "ATTRIBUTION_METHOD_DESCRIPTION",
+    "Attribution",
     "Capabilities",
+    "EfficiencyRanking",
     "Health",
     "IngestResult",
+    "InstantSnapshot",
     "MetricCapability",
     "MetricName",
     "MetricSeries",
@@ -31,10 +49,16 @@ __all__ = [
     "NodeCredentials",
     "NodeKind",
     "NodeRegistration",
+    "ProcessActivity",
+    "ProcessAtInstant",
+    "ProcessShare",
+    "ProcessSnapshot",
+    "ProcessesAround",
     "Readiness",
     "Resolution",
     "RollupPoint",
     "Sample",
     "SampleBatch",
     "SeriesPoint",
+    "WorkloadEfficiency",
 ]

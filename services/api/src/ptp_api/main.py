@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from importlib.metadata import version
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -18,9 +19,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
-from pydantic import AwareDatetime, ValidationError
+from pydantic import AwareDatetime, BeforeValidator, ValidationError
 
-from ptp_api import logs, nodes, samples
+from ptp_api import logs, nodes, processes, samples
 from ptp_api.migrations import migrate
 from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
@@ -33,6 +34,7 @@ from ptp_contracts import (
     Node,
     NodeCredentials,
     NodeRegistration,
+    ProcessesAround,
     Readiness,
     Resolution,
     SampleBatch,
@@ -44,6 +46,20 @@ SERVICE_VERSION = version("ptp-api")
 
 # A caller-chosen X-Request-ID is kept if it looks like an ID; otherwise one is made up.
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _seconds_or_iso(value: object) -> object:
+    """Query strings arrive as text; a plain number there means seconds."""
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    return value
+
+
+Duration = Annotated[timedelta, BeforeValidator(_seconds_or_iso)]
+"""A duration given as ISO 8601 (`PT1M`) or a number of seconds (`60`)."""
 
 _bearer = HTTPBearer(auto_error=False, description="The Node's token.")
 
@@ -284,6 +300,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 f"Batch has {len(batch.samples)} Samples; the limit is "
                 f"{settings.ingest_max_samples}."
             )
+        if len(batch.processes) > settings.ingest_max_samples:
+            raise _too_large(
+                f"Batch has {len(batch.processes)} process snapshots; the limit is "
+                f"{settings.ingest_max_samples}."
+            )
         result = await run_in_threadpool(samples.store_batch, conn, node_id, batch)
         ahead_s = (max(s.time for s in batch.samples) - result.committed_at).total_seconds()
         if ahead_s > settings.clock_skew_threshold_s and not result.duplicate:
@@ -355,8 +376,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             points=points,
         )
 
+    def existing_node(conn: Db, node_id: UUID) -> UUID:
+        if not samples.node_exists(conn, node_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No Node with ID {node_id}.")
+        return node_id
+
+    @app.get(
+        "/v1/nodes/{node_id}/processes",
+        response_model=ProcessesAround,
+        tags=["read"],
+        summary="The top processes on one Node in [at - window, at + window]",
+        responses={404: {"description": "No such Node"}},
+    )
+    def node_processes(
+        conn: Db,
+        node_id: Annotated[UUID, Depends(existing_node)],
+        at: AwareDatetime,
+        window: Annotated[
+            Duration,
+            Query(description="Half-width of the window: ISO 8601 (`PT1M`) or seconds."),
+        ] = timedelta(minutes=1),
+    ) -> ProcessesAround:
+        if window <= timedelta(0) or window > MAX_PROCESS_WINDOW:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"`window` must be positive and at most {MAX_PROCESS_WINDOW}.",
+            )
+        return processes.around(conn, node_id, at, window)
+
     return app
 
+
+MAX_PROCESS_WINDOW = timedelta(hours=6)
 
 _COARSER_HINT: dict[Resolution, str] = {
     "raw": "Use a coarser `resolution` (`1m` or `1h`) or a shorter window.",
