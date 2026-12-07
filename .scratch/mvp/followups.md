@@ -20,3 +20,5 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - `GET /v1/compare`: `metric: Annotated[str, MetricName, Query()]` drops MetricName's pattern, so a NUL byte reaches PostgreSQL (500). Schemathesis caught it once; use `Annotated[MetricName, Query()]` as `/metrics` does. (Raised by ticket 09.)
 - Ground truth: `power-spike` faults don't list `mem.used_pct`, which moves 22 → 38 % during the fault. (Raised by ticket 09.)
 - `/v1/anomalies` serves every detector version; after a settings change, old and new Anomalies show side by side. Add a version filter or serve only the current one? (Raised by ticket 09.)
+- `/v1/anomalies` returns every detector version together; consider filtering by version (default: current). (Raised by ticket 09.)
+- Ticket 08 ground truth omits `mem.used_pct` for power-spike faults. (Raised by ticket 09.)
