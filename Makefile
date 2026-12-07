@@ -66,7 +66,7 @@ latency:
 # Usage: make score [SCORE_ARGS="--seed 3 --nodes 20 --threshold 5"]  (see --help)
 SCORE_ARGS ?=
 score:
-	$(UV) run python -m ptp_detector.score $(SCORE_ARGS)
+	$(UV) run python -m ptp_detector.score_run $(SCORE_ARGS)
 
 # Dashboard in dev mode (http://127.0.0.1:5173), forwarding /v1 to API_URL.
 web-dev:

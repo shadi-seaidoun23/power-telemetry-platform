@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from ptp_api.settings import Settings
 from ptp_detector import DetectorConfig
-from ptp_detector.score import score_fleet
+from ptp_detector.score_run import score_fleet
 from ptp_detector.scoring import report
 from ptp_simulator import FaultSchedule
 
