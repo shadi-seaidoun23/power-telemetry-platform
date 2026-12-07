@@ -21,12 +21,14 @@ from psycopg import Connection
 from psycopg_pool import ConnectionPool
 from pydantic import AwareDatetime, BeforeValidator, ValidationError
 
-from ptp_api import logs, nodes, processes, samples
+from ptp_api import attribution, logs, nodes, processes, samples
 from ptp_api.migrations import migrate
 from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
 from ptp_api.telemetry import ApiMetrics
 from ptp_contracts import (
+    Attribution,
+    EfficiencyRanking,
     Health,
     IngestResult,
     MetricName,
@@ -404,10 +406,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return processes.around(conn, node_id, at, window)
 
+    @app.get(
+        "/v1/nodes/{node_id}/attribution",
+        response_model=Attribution,
+        tags=["read"],
+        summary="Estimated per-process share of one Node's power over [start, end)",
+        description="Always an estimate (`estimate: true`), never a measurement: no Source"
+        " gives per-process watts. `method` names how it was estimated.",
+        responses={404: {"description": "No such Node"}},
+    )
+    def node_attribution(
+        conn: Db,
+        node_id: Annotated[UUID, Depends(existing_node)],
+        start: AwareDatetime,
+        end: AwareDatetime,
+    ) -> Attribution:
+        _check_window(start, end)
+        return attribution.attribute(
+            conn, node_id, start, end, settings.attribution_snapshot_max_age_s
+        )
+
+    @app.get(
+        "/v1/efficiency",
+        response_model=EfficiencyRanking,
+        tags=["read"],
+        summary="Workloads across Nodes ranked by estimated energy per CPU-second",
+        description="Built on Attribution, so it is an estimate too (`estimate: true`).",
+    )
+    def workload_efficiency(
+        conn: Db, start: AwareDatetime, end: AwareDatetime
+    ) -> EfficiencyRanking:
+        _check_window(start, end)
+        return attribution.efficiency(conn, start, end, settings.attribution_snapshot_max_age_s)
+
     return app
 
 
 MAX_PROCESS_WINDOW = timedelta(hours=6)
+
+
+def _check_window(start: AwareDatetime, end: AwareDatetime) -> None:
+    if end <= start:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`end` must be after `start`."
+        )
+
 
 _COARSER_HINT: dict[Resolution, str] = {
     "raw": "Use a coarser `resolution` (`1m` or `1h`) or a shorter window.",
