@@ -24,14 +24,22 @@ typecheck:
 test: lint typecheck
 	$(UV) run pytest
 
-# Run one idle Simulated node against the running platform. It registers itself on startup
-# and keeps its ID and token under ~/.local/state/ptp/nodes/<NAME>.json, so running it again
-# re-registers the same Node. Usage: make simulate [NAME=sim-1] [DURATION=15] [API_URL=...]
-NAME     ?= sim-1
+# Run Simulated nodes against the running platform. Each registers itself on startup and keeps
+# its ID and token under ~/.local/state/ptp/nodes/<name>.json, so running again re-registers the
+# same Nodes. SCENARIO is one of idle, steady-load, power-spike, thermal-throttle, goes-offline,
+# a comma-separated mix dealt round-robin, or `all`. The Injected faults played are written to
+# ~/.local/state/ptp/ground-truth.json; the first fault comes 10 min in (see --help to change).
+# Usage: make simulate [NODES=1] [SCENARIO=idle] [NAME=sim-1] [DURATION=15] [SEED=] [API_URL=...]
+NODES    ?= 1
+SCENARIO ?= idle
+NAME     ?=
+SEED     ?=
 DURATION ?= 15
 API_URL  ?= http://127.0.0.1:8000
 simulate:
-	$(UV) run python -m ptp_simulator --api-url $(API_URL) --name $(NAME) --duration $(DURATION)
+	$(UV) run python -m ptp_simulator --api-url $(API_URL) --nodes $(NODES) \
+		--scenario $(SCENARIO) --duration $(DURATION) $(if $(NAME),--name $(NAME)) \
+		$(if $(SEED),--seed $(SEED))
 
 # Print p50/p99 end-to-end latency and Samples per minute from the running API's /metrics.
 latency:

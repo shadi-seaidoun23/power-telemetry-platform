@@ -1,6 +1,19 @@
-"""Simulated nodes: generate realistic Samples and send them through the edge sender."""
+"""Simulated nodes: generate realistic Samples and send them through the edge sender.
 
-from ptp_simulator.runner import Scenario, run, start
+`plan_fleet` + `start_fleet` run N Nodes, each playing a scenario from `SCENARIOS`, and write
+a ground-truth file of their Injected faults (format: `ptp_simulator.ground_truth`).
+"""
+
+from ptp_simulator.ground_truth import GroundTruth, GroundTruthNode, InjectedFault
+from ptp_simulator.runner import (
+    NodePlan,
+    RunningNode,
+    Scenario,
+    plan_fleet,
+    run,
+    start,
+    start_fleet,
+)
 from ptp_simulator.scenarios import (
     SCENARIOS,
     DesktopScenario,
@@ -14,10 +27,17 @@ __all__ = [
     "SCENARIOS",
     "DesktopScenario",
     "FaultSchedule",
+    "GroundTruth",
+    "GroundTruthNode",
     "IdleScenario",
+    "InjectedFault",
     "InjectedFaultWindow",
+    "NodePlan",
     "Phase",
+    "RunningNode",
     "Scenario",
+    "plan_fleet",
     "run",
     "start",
+    "start_fleet",
 ]
