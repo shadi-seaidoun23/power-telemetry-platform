@@ -22,17 +22,18 @@ specs.
 ## Numbers
 
 Every number below comes from a command run on 2026-12-07 on one Mac (Apple M1, 8 cores,
-8 GB RAM, macOS 15.5, Docker Desktop capped at 4 GB), named next to it. Nothing is an estimate or a target.
+8 GB RAM, macOS 15.5, Docker Desktop capped at 4 GB), named next to it. None is a target. The latency quantiles are
+the one approximation: they are read off histogram buckets, as Prometheus does (see that row).
 
 | Metric | Measured | Command and how |
 |---|---|---|
-| Samples ingested per minute | **5,740** | `make up`, then `make simulate NODES=20 SCENARIO=all DURATION=300 SEED=7`; `make latency` 4.5 min in (the API's `ptp_ingest_samples_per_minute`: Samples stored in the last 60 s). 20 Nodes × 5 metrics × 1 Hz is 6,000 at most |
-| End-to-end latency p50 / p99 | **3.54 s / 7.41 s** | Same run, `make latency`: the `ptp_ingest_end_to_end_latency_seconds` histogram (Sample taken on the Node → its batch committed) over all 27,100 Samples. Most of it is the sender's 5 s batching interval (`PTP_BATCH_INTERVAL_S`), by design |
+| Samples ingested per minute | **5,970** | `make up`, then `make simulate NODES=20 SCENARIO=all DURATION=300 SEED=7`; `make latency` 4.5 min in (the API's `ptp_ingest_samples_per_minute`: Samples stored in the last 60 s). 20 Nodes × 5 metrics × 1 Hz is 6,000 at most |
+| End-to-end latency p50 / p99 | **≈ 3.2 s / ≈ 6.2 s** | Same run, `make latency` (3.208 s / 6.229 s): interpolated inside the `ptp_ingest_end_to_end_latency_seconds` histogram (Sample taken on the Node → its batch committed) over all 26,530 Samples so far. Its buckets are 0.25 s wide from 0.5 s to 10 s, so each quantile is within 0.25 s of the true value. Most of it is the sender's 5 s batching interval (`PTP_BATCH_INTERVAL_S`), by design |
 | Nodes | **20** Simulated (load run); **5 Simulated + 1 real** (this Mac, psutil only) in the demo | The runs above and below |
 | Detector precision / recall | **0.94 / 1.00**, median delay **39 s** | `make score` (seed 7): 10 Simulated nodes (2 per scenario), 100 simulated minutes, 12 scored Injected faults, all detected; 3 false positives in 51 Anomalies. power-spike 0.97 / 1.00 (42 s), thermal-throttle 1.00 / 1.00 (36 s) |
 | Spike → Anomaly in the live demo | **about 2 min** | `make demo`: node-3's power passed 60 W at 12:04:40 UTC, and its Anomaly was stored at 12:06:42 (`anomalies.detected_at`). The detector runs every minute and waits for a minute to close |
 | Data lost during a 20 s API outage | **0 Samples** | `make demo-outage` during `make demo`: every sender reported 0 dropped, and each of the 6 Nodes has 120 of 120 seconds stored for the 2 minutes around the outage (`GET /v1/nodes/{id}/metrics?resolution=raw`) |
-| Test coverage | **92.8 %** (273 tests) | `make test`: pytest with branch coverage over the Python packages (unit, Hypothesis, Testcontainers integration, Schemathesis, MCP in-memory client). Dashboard coverage: not yet measured |
+| Test coverage | **93.1 %** (292 tests) | A local `make test` (this code has not been pushed, so CI has not run on it yet; once it has, the figure comes from CI's `checks` job, which prints it in the job summary): pytest with branch coverage over the Python packages (unit, Hypothesis, Testcontainers integration, Schemathesis, MCP in-memory client). Dashboard coverage: not yet measured |
 | Setup time | **13 s** (images already pulled and built); **29 s** first build | `time make up` in a fresh `git clone` until every service is healthy. The 29 s run was the first build of the API, detector and dashboard images on this machine; the TimescaleDB image was already pulled, and the Python, Node and nginx base layers may have been in Docker's cache. Download time for those images is not counted |
 | Dashboard rendering | 1 h view: p99 frame **16.8 ms**; 15 min raw view: one **50–65 ms** task per 5 s refresh | Headless Chrome over CDP with 6 Simulated nodes, 30 s per view (details in ticket 13's notes, `.scratch/mvp/issues/13-dashboard.md`) |
 
