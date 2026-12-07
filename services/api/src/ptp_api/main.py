@@ -6,7 +6,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 import psycopg
@@ -177,8 +177,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_code=status.HTTP_201_CREATED,
         tags=["nodes"],
         summary="Register a Node with its Capabilities, or re-register it with its token",
+        # The token is optional: without one a new Node is registered.
+        openapi_extra={"security": [{"HTTPBearer": []}, {}]},
         responses={
             200: {"description": "Re-registered: the Node's Capabilities were replaced"},
+            400: {"description": "Body could not be decoded (not UTF-8)"},
             401: {"description": "The token given belongs to no Node"},
             409: {"description": "Name taken by another Node, or a unit differs from the catalog"},
         },
@@ -256,6 +259,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={
             401: {"description": "Missing or unknown Node token"},
             413: {"description": "Batch larger than the configured limits"},
+            422: {
+                "description": "Body is not a valid SampleBatch",
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
+                    }
+                },
+            },
         },
     )
     async def ingest(
@@ -324,7 +335,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def node_metrics(
         conn: Db,
         node_id: UUID,
-        metric: Annotated[str, MetricName, Query()],
+        metric: Annotated[MetricName, Query()],
         start: AwareDatetime,
         end: AwareDatetime,
         resolution: Resolution = "raw",
@@ -355,6 +366,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             points=points,
         )
 
+    default_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        # `/v1/ingest` parses its body itself, so FastAPI does not add the body's models to
+        # the components its request body refers to; they are added here.
+        if app.openapi_schema is not None:
+            return app.openapi_schema
+        schema = default_openapi()  # cached on the app, so this runs once
+        body = SampleBatch.model_json_schema(ref_template="#/components/schemas/{model}")
+        components = schema["components"]["schemas"]
+        components.update(body.pop("$defs", {}))
+        components["SampleBatch"] = body
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
     return app
 
 

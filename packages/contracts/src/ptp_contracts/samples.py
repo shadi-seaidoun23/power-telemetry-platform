@@ -1,9 +1,10 @@
 """Sample batches sent by edge programs, and metric series served back."""
 
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 MetricName = Annotated[
     str,
@@ -16,15 +17,30 @@ MetricName = Annotated[
     ),
 ]
 
+MAX_UTC_OFFSET = timedelta(hours=14)
+
 
 class Sample(BaseModel):
     """One metric value from one Node at one instant, as taken by its Collector."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    time: AwareDatetime = Field(description="When the Collector took the Sample (with timezone).")
+    # Strict fields take only what the schema promises: a date-time string, a JSON number.
+    # Lax mode would also take a Unix timestamp as `time` and `true` or `"1.5"` as `value`.
+    time: AwareDatetime = Field(
+        strict=True, description="When the Collector took the Sample (with timezone)."
+    )
     metric: MetricName
-    value: float = Field(allow_inf_nan=False)
+    value: float = Field(allow_inf_nan=False, strict=True)
+
+    @field_validator("time")
+    @classmethod
+    def _real_utc_offset(cls, time: datetime) -> datetime:
+        # Real offsets run from -12:00 to +14:00; PostgreSQL refuses those past ±15:59.
+        offset = time.utcoffset()
+        if offset is not None and abs(offset) > MAX_UTC_OFFSET:
+            raise ValueError("UTC offset must be within ±14:00")
+        return time
 
 
 class SampleBatch(BaseModel):

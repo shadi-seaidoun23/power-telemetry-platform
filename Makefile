@@ -20,9 +20,10 @@ lint:
 typecheck:
 	$(UV) run mypy
 
-# The same checks CI runs: ruff, mypy --strict, pytest (the smoke test needs Docker).
+# The same checks CI runs: ruff, mypy --strict, pytest with Schemathesis and the 80% coverage
+# gate (the integration tests need Docker).
 test: lint typecheck
-	$(UV) run pytest
+	$(UV) run pytest --cov --cov-report=term-missing --cov-report=xml
 
 # Run one idle Simulated node against the running platform. It registers itself on startup
 # and keeps its ID and token under ~/.local/state/ptp/nodes/<NAME>.json, so running it again
