@@ -2,6 +2,7 @@
 request dependencies and response helpers built on them."""
 
 import math
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -85,6 +86,19 @@ def _seconds_or_iso(value: object) -> object:
         return seconds if math.isfinite(seconds) else value
     return value
 
+
+_NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
+
+
+def _not_a_number(value: object) -> object:
+    """Pydantic would read a bare number as Unix seconds; the document says `date-time`."""
+    if isinstance(value, str) and _NUMBER.match(value):
+        raise ValueError("expected an ISO 8601 date-time with a timezone, not a number")
+    return value
+
+
+Instant = Annotated[AwareDatetime, BeforeValidator(_not_a_number)]
+"""A query-string moment: ISO 8601 with a timezone, e.g. `2026-12-07T09:00:00Z`."""
 
 Duration = Annotated[timedelta, BeforeValidator(_seconds_or_iso)]
 """A duration given as ISO 8601 (`PT1M`) or a number of seconds (`60`)."""

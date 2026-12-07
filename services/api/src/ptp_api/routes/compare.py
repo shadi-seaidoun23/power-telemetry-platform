@@ -3,10 +3,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import AwareDatetime
 
 from ptp_api import samples
-from ptp_api.routes.deps import Db, check_window, unprocessable
+from ptp_api.routes.deps import Db, Instant, check_window, unprocessable
 from ptp_contracts import MetricComparison, MetricName
 
 router = APIRouter(tags=["read"])
@@ -23,8 +22,8 @@ router = APIRouter(tags=["read"])
 def compare_nodes(
     conn: Db,
     metric: Annotated[MetricName, Query()],
-    start: AwareDatetime,
-    end: AwareDatetime,
+    start: Instant,
+    end: Instant,
 ) -> MetricComparison:
     check_window(start, end)
     unit, stats = samples.compare(conn, metric, start, end)

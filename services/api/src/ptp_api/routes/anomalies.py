@@ -4,10 +4,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import AwareDatetime
 
 from ptp_api import anomalies
-from ptp_api.routes.deps import Db, check_window, unprocessable
+from ptp_api.routes.deps import Db, Instant, check_window, unprocessable
 from ptp_contracts import Anomaly
 
 router = APIRouter(tags=["read"])
@@ -26,8 +25,8 @@ router = APIRouter(tags=["read"])
 )
 def list_anomalies(
     conn: Db,
-    start: AwareDatetime,
-    end: AwareDatetime,
+    start: Instant,
+    end: Instant,
     node: Annotated[UUID | None, Query(description="Only this Node's Anomalies.")] = None,
     detector_version: Annotated[
         str | None,

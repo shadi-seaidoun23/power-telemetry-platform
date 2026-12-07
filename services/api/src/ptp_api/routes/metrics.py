@@ -4,10 +4,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import AwareDatetime
 
 from ptp_api import samples
-from ptp_api.routes.deps import Config, Db, check_window, not_found, unprocessable
+from ptp_api.routes.deps import Config, Db, Instant, check_window, not_found, unprocessable
 from ptp_contracts import MetricName, MetricSeries, Resolution
 
 router = APIRouter(tags=["read"])
@@ -33,8 +32,8 @@ def node_metrics(
     settings: Config,
     node_id: UUID,
     metric: Annotated[MetricName, Query()],
-    start: AwareDatetime,
-    end: AwareDatetime,
+    start: Instant,
+    end: Instant,
     resolution: Resolution = "raw",
 ) -> MetricSeries:
     check_window(start, end)

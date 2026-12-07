@@ -225,3 +225,21 @@ def test_process_snapshot_outside_the_documented_schema_gets_422(
     )
 
     assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("/v1/efficiency", {"start": "1970-01-01T00:00:00Z", "end": "1"}),
+        ("/v1/compare", {"metric": "cpu.util_pct", "start": "0", "end": "2026-12-02T00:00:00Z"}),
+        ("/v1/anomalies", {"start": "1970-01-01T00:00:00Z", "end": "1.5"}),
+    ],
+    ids=["efficiency", "compare", "anomalies"],
+)
+def test_a_number_where_a_date_time_belongs_gets_422(
+    api: TestClient, path: str, params: dict[str, str]
+) -> None:
+    # The document says `date-time`; Unix seconds are not one, so they are refused.
+    response = api.get(path, params=params)
+
+    assert response.status_code == 422, response.text
