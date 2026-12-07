@@ -397,6 +397,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="One metric across Nodes over [start, end), ranked by average",
         description="Computed from raw Samples, so `p95` is exact. Nodes with no Samples of the"
         " metric in the window are left out.",
+        responses={422: _unprocessable("Invalid parameters, or `end` not after `start`")},
     )
     def compare_nodes(
         conn: Db,
