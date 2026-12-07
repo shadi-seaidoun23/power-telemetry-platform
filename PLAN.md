@@ -119,7 +119,7 @@ ingest_batches(batch_id, node_id, committed_at)     -- idempotency
 | `describe_node` | `node` | `{id, capabilities:[{source, metrics, available, reason}], last_seen}` |
 | `get_metrics` | `node, metric, start, end, resolution` | `{unit, resolution, points:[{t, avg, min, max}]}` |
 | `compare_nodes` | `metric, window` | `[{node, avg, p95, max}]` ranked |
-| `find_anomalies` | `window, node?` | `[{node, metric, start, end, peak_z, peak_value}]` |
+| `find_anomalies` | `window, node?, detector_version?` | `[{node, metric, start, end, peak_z, peak_value, detector_version}]` |
 | `get_events_around` | `node, timestamp, window` | `{anomalies, top_processes, attribution{estimate:true, method, shares}}` |
 | `get_power_efficiency` | `window` | `[{workload, energy_j, cpu_s, j_per_cpu_s}]` ranked |
 | prompt `incident_summary` | `node, timestamp` | guidance for the client LLM to gather evidence and write a short Incident summary |

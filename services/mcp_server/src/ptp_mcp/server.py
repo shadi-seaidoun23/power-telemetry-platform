@@ -164,14 +164,22 @@ def build_server(api: FleetApi | str) -> MCPServer:
             str | None, Field(description="Only this Node (name or ID). Default: the fleet.")
         ] = None,
         end: End = None,
+        detector_version: Annotated[
+            str | None,
+            Field(
+                description="Only Anomalies found by this detector version, as in each"
+                " item's `detector_version`. Default: every version."
+            ),
+        ] = None,
     ) -> AnomalyReport:
         """Anomalies the platform's detector found overlapping the window: a metric unusually
         far from its rolling baseline (z-score) on a Node. `end` is null while one is still
-        going on. Follow up with `get_events_around`."""
+        going on. After a detector settings change the same event can be listed once per
+        `detector_version`. Follow up with `get_events_around`."""
         start, stop = _window(window, end)
         nodes = await fleet.list_nodes()
         node_id = None if node is None else (await _resolve(fleet, node)).node_id
-        found = await fleet.anomalies(start, stop, node_id)
+        found = await fleet.anomalies(start, stop, node_id, detector_version)
         return AnomalyReport.of(start, stop, found, {n.node_id: n.name for n in nodes})
 
     @server.tool()

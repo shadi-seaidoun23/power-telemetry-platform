@@ -60,12 +60,19 @@ class FleetApi:
         return MetricComparison.model_validate(await self._get("/v1/compare", params))
 
     async def anomalies(
-        self, start: datetime, end: datetime, node_id: UUID | None = None
+        self,
+        start: datetime,
+        end: datetime,
+        node_id: UUID | None = None,
+        detector_version: str | None = None,
     ) -> list[Anomaly]:
-        """Anomalies overlapping the window, ongoing ones (`end` null) included."""
+        """Anomalies overlapping the window, ongoing ones (`end` null) included; every
+        detector version's unless `detector_version` names one."""
         params = _window(start, end)
         if node_id is not None:
             params["node"] = str(node_id)
+        if detector_version is not None:
+            params["detector_version"] = detector_version
         return _anomalies.validate_python(await self._get("/v1/anomalies", params))
 
     async def processes(self, node_id: UUID, at: datetime, window_s: float) -> ProcessesAround:

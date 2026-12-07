@@ -317,8 +317,44 @@ async def test_find_anomalies_lists_what_the_detector_found(
     found = await call(mcp, "find_anomalies", window="1h", node=node.name, end=end.isoformat())
 
     assert [
-        (a["node"], a["metric"], a["start"], a["end"], a["peak_value"]) for a in found["anomalies"]
-    ] == [(node.name, "cpu.package.power_w", "2026-10-07T03:30:00Z", "2026-10-07T03:33:00Z", 120.0)]
+        (a["node"], a["metric"], a["start"], a["end"], a["peak_value"], a["detector_version"])
+        for a in found["anomalies"]
+    ] == [
+        (
+            node.name,
+            "cpu.package.power_w",
+            "2026-10-07T03:30:00Z",
+            "2026-10-07T03:33:00Z",
+            120.0,
+            "zscore-1(window=20,threshold=4,min_points=10,min_std_ratio=0.01)",
+        )
+    ]
+
+
+async def test_find_anomalies_can_keep_to_one_detector_version(
+    mcp: Client, register: Callable[..., Any], live_api: str, api_settings: Settings
+) -> None:
+    # The same spike found by the detector at threshold 4, then again at threshold 5.
+    t = datetime(2026, 10, 10, 3, tzinfo=UTC)
+    node = register()
+    end = spike_then_detect(api_settings, live_api, [node], t, ONGOING)
+    with psycopg.connect(api_settings.database_url, autocommit=True) as conn:
+        config = DetectorConfig(window=20, threshold=5.0, min_points=10)
+        run_once(conn, config, now=end + timedelta(minutes=1))
+    v5 = "zscore-1(window=20,threshold=5,min_points=10,min_std_ratio=0.01)"
+
+    every = await call(mcp, "find_anomalies", window="1h", node=node.name, end=end.isoformat())
+    one = await call(
+        mcp,
+        "find_anomalies",
+        window="1h",
+        node=node.name,
+        end=end.isoformat(),
+        detector_version=v5,
+    )
+
+    assert len({a["detector_version"] for a in every["anomalies"]}) == 2
+    assert [a["detector_version"] for a in one["anomalies"]] == [v5]
 
 
 def spike_then_detect(
@@ -363,6 +399,9 @@ async def test_find_anomalies_shows_an_ongoing_anomaly_with_a_null_end(
                 "end": None,
                 "peak_z": found["anomalies"][0]["peak_z"],
                 "peak_value": 120.0,
+                "detector_version": (
+                    "zscore-1(window=20,threshold=4,min_points=10,min_std_ratio=0.01)"
+                ),
             }
         ],
     }

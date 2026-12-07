@@ -136,6 +136,10 @@ class AnomalyItem(BaseModel):
         " drop)."
     )
     peak_value: float = Field(description="The metric's value at the peak, in its unit.")
+    detector_version: str = Field(
+        description="Algorithm and settings that found it. After a settings change the same"
+        " event can appear once per version."
+    )
 
 
 class AnomalyReport(BaseModel):
@@ -160,6 +164,7 @@ class AnomalyReport(BaseModel):
                 end=a.end,
                 peak_z=a.peak_z,
                 peak_value=a.peak_value,
+                detector_version=a.detector_version,
             )
             for a in sorted(found, key=lambda a: a.start, reverse=True)
         ]

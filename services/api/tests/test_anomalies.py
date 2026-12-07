@@ -286,6 +286,29 @@ def test_without_a_node_the_whole_fleets_anomalies_are_served(
     assert {mine["id"], theirs["id"]} <= ids(api, 0, 60)
 
 
+V4 = "zscore-1(window=20,threshold=4,min_points=10,min_std_ratio=0.01)"
+V5 = "zscore-1(window=20,threshold=5,min_points=10,min_std_ratio=0.01)"
+
+
+def test_every_detector_version_is_served_unless_one_is_asked_for(
+    api: TestClient, node: NodeCredentials, api_settings: Settings
+) -> None:
+    # The same spike, found once by a detector at threshold 4 and once (after a settings
+    # change) at threshold 5.
+    detect(api, node, api_settings, [*baseline(30), 100.0, *baseline(5)])
+    run_detector(api_settings, 36, DetectorConfig(window=20, threshold=5.0, min_points=10))
+    window = {"start": T0.isoformat(), "end": (T0 + 120 * M).isoformat(), "node": str(node.node_id)}
+
+    def versions(**extra: str) -> list[str]:
+        response = api.get("/v1/anomalies", params={**window, **extra})
+        assert response.status_code == 200, response.text
+        return sorted(a["detector_version"] for a in response.json())
+
+    assert versions() == [V4, V5]
+    assert versions(detector_version=V5) == [V5]
+    assert versions(detector_version="zscore-0(unknown)") == []
+
+
 def test_a_node_the_platform_does_not_know_has_no_anomalies(api: TestClient) -> None:
     response = api.get(
         "/v1/anomalies",
@@ -301,8 +324,10 @@ def test_a_node_the_platform_does_not_know_has_no_anomalies(api: TestClient) -> 
         {"start": (T0 + M).isoformat(), "end": T0.isoformat()},
         {"end": T0.isoformat()},
         {"start": T0.isoformat(), "end": (T0 + M).isoformat(), "node": "sim-1"},
+        {"start": T0.isoformat(), "end": (T0 + M).isoformat(), "detector_version": "a\x00b"},
+        {"start": T0.isoformat(), "end": (T0 + M).isoformat(), "detector_version": ""},
     ],
-    ids=["end before start", "no start", "node not an ID"],
+    ids=["end before start", "no start", "node not an ID", "NUL in version", "empty version"],
 )
-def test_a_bad_window_or_node_is_rejected(api: TestClient, params: dict[str, str]) -> None:
+def test_a_bad_window_node_or_version_is_rejected(api: TestClient, params: dict[str, str]) -> None:
     assert api.get("/v1/anomalies", params=params).status_code == 422

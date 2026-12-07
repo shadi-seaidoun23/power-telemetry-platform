@@ -211,8 +211,10 @@ outputs and error behaviour: [services/mcp_server/README.md](services/mcp_server
   the Collector yet. Fleet scale comes from Simulated nodes.
 - **Detector scores are on simulated faults**, not real incidents. The default threshold was
   chosen on the same simulator.
-- `/v1/anomalies` returns Anomalies from every detector version; after changing detector
-  settings, old and new ones show side by side.
+- `/v1/anomalies` (and `find_anomalies`) return Anomalies from every detector version by
+  default, so after changing detector settings old and new ones show side by side; each
+  carries its `detector_version`, and `?detector_version=` (or the tool's `detector_version`)
+  keeps to one.
 - `GET /v1/compare` (and so `compare_nodes`) reads raw Samples, so it scans the whole window
   and covers at most the 7 days of raw data that retention keeps. A longer window silently
   covers only the last 7 days.

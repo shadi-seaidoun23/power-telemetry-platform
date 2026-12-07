@@ -19,7 +19,9 @@ router = APIRouter(tags=["read"])
     summary="Anomalies overlapping [start, end), for one Node or the whole fleet",
     description="An Anomaly overlaps the window when it starts before `end` and ends after"
     " `start`; one still going on (`end: null`) overlaps every window after its start."
-    " Oldest start first. A `node` the platform does not know has no Anomalies.",
+    " Oldest start first. A `node` the platform does not know has no Anomalies. Anomalies"
+    " from every detector version are served (after a settings change, old and new ones"
+    " side by side) unless `detector_version` names one.",
     responses={422: unprocessable("Invalid parameters, or `end` not after `start`")},
 )
 def list_anomalies(
@@ -27,6 +29,15 @@ def list_anomalies(
     start: AwareDatetime,
     end: AwareDatetime,
     node: Annotated[UUID | None, Query(description="Only this Node's Anomalies.")] = None,
+    detector_version: Annotated[
+        str | None,
+        Query(
+            description="Only Anomalies found by this detector version (as in each"
+            " Anomaly's `detector_version`). Default: every version.",
+            # Printable ASCII, as every version is: a NUL byte must not reach PostgreSQL.
+            pattern=r"^[ -~]{1,200}$",
+        ),
+    ] = None,
 ) -> list[Anomaly]:
     check_window(start, end)
-    return anomalies.overlapping(conn, start, end, node)
+    return anomalies.overlapping(conn, start, end, node, detector_version)

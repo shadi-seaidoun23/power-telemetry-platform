@@ -8,7 +8,7 @@ Ask about the fleet in plain English from Claude Desktop or Claude Code. This is
 | `describe_node` | `node` (name or ID) | the Node's Capabilities: metrics with units, by Source |
 | `get_metrics` | `node, metric, start, end, resolution` (`raw`/`1m`/`1h`) | unit and points `{t, avg, min, max, count}` |
 | `compare_nodes` | `metric, window, end?` | Nodes ranked by average, with p95, min and max |
-| `find_anomalies` | `window, node?, end?` | Anomalies overlapping the window `{node, metric, start, end, peak_z, peak_value}`; `end` is null while one is ongoing |
+| `find_anomalies` | `window, node?, end?, detector_version?` | Anomalies overlapping the window `{node, metric, start, end, peak_z, peak_value, detector_version}`, every detector version unless one is given; `end` is null while one is ongoing |
 | `get_events_around` | `node, timestamp, window` | Anomalies, top processes and Attribution around that time |
 | `get_power_efficiency` | `window, end?` | workloads ranked by estimated joules per CPU-second |
 | prompt `incident_summary` | `node, timestamp` | steps for gathering evidence with the tools, then a short Incident summary |
