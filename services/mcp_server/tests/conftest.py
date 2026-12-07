@@ -114,11 +114,18 @@ METRICS = [
 def register(live_api: str) -> Callable[..., SeededNode]:
     """Registers a Simulated node with a unique name through the API."""
 
-    def _register(prefix: str = "mcp-node", metrics: list[dict[str, str]] = METRICS) -> SeededNode:
+    def _register(
+        prefix: str = "mcp-node",
+        metrics: list[dict[str, str]] = METRICS,
+        unavailable: list[dict[str, str]] | None = None,
+    ) -> SeededNode:
         name = f"{prefix}-{next(_names)}-{uuid4().hex[:6]}"
+        capabilities: dict[str, Any] = {"metrics": metrics}
+        if unavailable is not None:
+            capabilities["unavailable_sources"] = unavailable
         response = httpx2.post(
             f"{live_api}/v1/nodes/register",
-            json={"name": name, "kind": "simulated", "capabilities": {"metrics": metrics}},
+            json={"name": name, "kind": "simulated", "capabilities": capabilities},
         )
         assert response.status_code == 201, response.text
         creds = response.json()

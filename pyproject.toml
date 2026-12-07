@@ -3,7 +3,7 @@ name = "power-telemetry-platform"
 version = "0.1.0"
 description = "Power & Telemetry Monitoring Platform (uv workspace root)"
 requires-python = ">=3.12"
-dependencies = ["ptp-api", "ptp-contracts", "ptp-mcp-server", "ptp-sender", "ptp-simulator"]
+dependencies = ["ptp-api", "ptp-collector", "ptp-contracts", "ptp-mcp-server", "ptp-sender", "ptp-simulator"]
 
 [tool.uv]
 package = false
@@ -13,12 +13,14 @@ members = [
     "services/api",
     "services/mcp_server",
     "packages/contracts",
+    "edge/collector",
     "edge/sender",
     "edge/simulator",
 ]
 
 [tool.uv.sources]
 ptp-api = { workspace = true }
+ptp-collector = { workspace = true }
 ptp-contracts = { workspace = true }
 ptp-mcp-server = { workspace = true }
 ptp-sender = { workspace = true }
@@ -35,6 +37,7 @@ dev = [
     "ruff>=0.8",
     "schemathesis>=4",
     "testcontainers[postgres]>=4.15,<5",
+    "types-psutil>=6",
 ]
 
 [tool.ruff]
@@ -46,7 +49,7 @@ extend-exclude = [".scratch", "docs"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ptp_api", "ptp_contracts", "ptp_mcp", "ptp_sender", "ptp_simulator"]
+known-first-party = ["ptp_api", "ptp_collector", "ptp_contracts", "ptp_mcp", "ptp_sender", "ptp_simulator"]
 
 [tool.mypy]
 strict = true
@@ -59,12 +62,13 @@ mypy_path = [
     "services/api/src",
     "services/mcp_server/src",
     "packages/contracts/src",
+    "edge/collector/src",
     "edge/sender/src",
     "edge/simulator/src",
 ]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = ["testcontainers.*", "pynvml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -74,7 +78,7 @@ markers = ["integration: needs Docker (Testcontainers)"]
 
 # `make test` runs pytest with `--cov`; CI fails when total coverage drops under 80%.
 [tool.coverage.run]
-source = ["ptp_api", "ptp_contracts", "ptp_mcp", "ptp_sender", "ptp_simulator"]
+source = ["ptp_api", "ptp_collector", "ptp_contracts", "ptp_mcp", "ptp_sender", "ptp_simulator"]
 branch = true
 
 [tool.coverage.report]

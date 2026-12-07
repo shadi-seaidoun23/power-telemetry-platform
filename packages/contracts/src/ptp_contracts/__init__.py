@@ -8,6 +8,7 @@ from ptp_contracts.nodes import (
     NodeCredentials,
     NodeKind,
     NodeRegistration,
+    UnavailableSource,
 )
 from ptp_contracts.processes import (
     ATTRIBUTION_METHOD,
@@ -64,5 +65,6 @@ __all__ = [
     "Sample",
     "SampleBatch",
     "SeriesPoint",
+    "UnavailableSource",
     "WorkloadEfficiency",
 ]
