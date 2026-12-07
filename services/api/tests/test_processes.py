@@ -151,29 +151,30 @@ def test_a_malformed_process_snapshot_gets_422_and_stores_nothing(
 def test_too_many_process_snapshots_get_413_under_their_own_limit(
     api: TestClient, node: NodeCredentials
 ) -> None:
-    # The test API allows 40 process snapshots and 100 Samples per batch (see conftest).
+    # The test API allows 150 process snapshots and 100 Samples per batch (see conftest).
     many = [
-        proc(f"2026-12-02T15:{i // 60:02d}:{i % 60:02d}Z", 1, 5, "make", 1.0) for i in range(41)
+        proc(f"2026-12-02T15:{i // 60:02d}:{i % 60:02d}Z", 1, 5, "make", 1.0) for i in range(151)
     ]
 
     response = send(api, node, many)
 
     assert response.status_code == 413
-    assert "41 process snapshots; the limit is 40" in response.json()["detail"]
+    assert "151 process snapshots; the limit is 150" in response.json()["detail"]
     assert around(api, node, "2026-12-02T15:00:00Z", "PT1M").json()["snapshot_count"] == 0
 
 
 def test_process_snapshots_up_to_their_limit_are_stored(
     api: TestClient, node: NodeCredentials
 ) -> None:
+    # More than the Sample limit (100): snapshots are not counted against it.
     allowed = [
-        proc(f"2026-12-02T16:{i // 60:02d}:{i % 60:02d}Z", 1, 5, "make", 1.0) for i in range(40)
+        proc(f"2026-12-02T16:{i // 60:02d}:{i % 60:02d}Z", 1, 5, "make", 1.0) for i in range(150)
     ]
 
     response = send(api, node, allowed)
 
     assert response.status_code == 200, response.text
-    assert response.json()["processes_accepted"] == 40
+    assert response.json()["processes_accepted"] == 150
 
 
 @pytest.mark.parametrize("window", ["INF", "-inf", "NaN"])
