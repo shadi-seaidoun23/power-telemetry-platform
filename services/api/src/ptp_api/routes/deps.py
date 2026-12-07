@@ -1,6 +1,7 @@
 """What every router needs: the app's settings, connection pool and metrics, and the
 request dependencies and response helpers built on them."""
 
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -74,12 +75,14 @@ def existing_node(conn: Db, node_id: UUID) -> UUID:
 
 
 def _seconds_or_iso(value: object) -> object:
-    """Query strings arrive as text; a plain number there means seconds."""
+    """Query strings arrive as text; a plain finite number there means seconds. Anything else
+    stays text, so `INF` or `NaN` fails validation as text (a 422 whose body can be JSON)."""
     if isinstance(value, str):
         try:
-            return float(value)
+            seconds = float(value)
         except ValueError:
             return value
+        return seconds if math.isfinite(seconds) else value
     return value
 
 

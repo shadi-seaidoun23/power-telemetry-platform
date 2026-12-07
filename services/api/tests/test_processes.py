@@ -176,6 +176,15 @@ def test_process_snapshots_up_to_their_limit_are_stored(
     assert response.json()["processes_accepted"] == 40
 
 
+@pytest.mark.parametrize("window", ["INF", "-inf", "NaN"])
+def test_a_window_that_is_not_a_finite_number_gets_422(
+    api: TestClient, node: NodeCredentials, window: str
+) -> None:
+    response = around(api, node, "2026-12-02T10:00:00Z", window)
+
+    assert response.status_code == 422
+
+
 def test_processes_of_an_unknown_node_get_404(api: TestClient) -> None:
     response = api.get(
         "/v1/nodes/00000000-0000-4000-8000-000000000000/processes",
