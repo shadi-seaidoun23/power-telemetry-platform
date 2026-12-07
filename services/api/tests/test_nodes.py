@@ -72,9 +72,33 @@ def test_a_registered_node_shows_its_kind_and_capabilities_and_has_not_been_seen
     assert node["node_id"] == node_id
     assert node["name"] == body["name"]
     assert node["kind"] == "real"
-    assert node["capabilities"] == {"metrics": [POWER, UTIL]}
+    assert node["capabilities"] == {"metrics": [POWER, UTIL], "unavailable_sources": []}
     assert node["last_seen_at"] is None
     assert node["stale"] is False
+
+
+def test_a_node_shows_the_sources_its_collector_could_not_use_and_why(api: TestClient) -> None:
+    body = registration(None, UTIL)
+    body["capabilities"]["unavailable_sources"] = [
+        {"source": "powercap", "reason": "permission denied reading /sys/.../energy_uj"},
+        {"source": "nvml", "reason": "NVML found no NVIDIA GPU"},
+    ]
+    node_id = register(api, body)["node_id"]
+
+    node = api.get(f"/v1/nodes/{node_id}").json()
+
+    assert node["capabilities"]["unavailable_sources"] == [
+        {"source": "powercap", "reason": "permission denied reading /sys/.../energy_uj"},
+        {"source": "nvml", "reason": "NVML found no NVIDIA GPU"},
+    ]
+
+
+def test_a_node_registered_without_unavailable_sources_lists_none(api: TestClient) -> None:
+    node_id = register(api, registration())["node_id"]
+
+    node = api.get(f"/v1/nodes/{node_id}").json()
+
+    assert node["capabilities"]["unavailable_sources"] == []
 
 
 def test_an_unknown_node_gets_404(api: TestClient) -> None:
@@ -99,7 +123,7 @@ def test_re_registering_with_the_token_updates_capabilities_and_keeps_the_node(
     assert response.status_code == 200, response.text
     assert response.json() == creds
     node = api.get(f"/v1/nodes/{creds['node_id']}").json()
-    assert node["capabilities"] == {"metrics": [UTIL, temp]}
+    assert node["capabilities"] == {"metrics": [UTIL, temp], "unavailable_sources": []}
     same_name = [n for n in api.get("/v1/nodes").json() if n["name"] == first["name"]]
     assert [n["node_id"] for n in same_name] == [creds["node_id"]]
 

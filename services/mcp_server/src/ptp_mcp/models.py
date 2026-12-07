@@ -15,6 +15,7 @@ from ptp_contracts import (
     ProcessesAround,
     Resolution,
     RollupPoint,
+    UnavailableSource,
 )
 from ptp_mcp.anomalies import Anomaly
 
@@ -63,6 +64,11 @@ class NodeDescription(BaseModel):
     sources: list[SourceCapability] = Field(
         description="The Node's Capabilities: the only metrics it can report, by Source."
     )
+    unavailable_sources: list[UnavailableSource] = Field(
+        default_factory=list,
+        description="Sources the Node's Collector looked for and could not use, with the "
+        "reason (e.g. no GPU, or a counter that needs permission). Empty if none were reported.",
+    )
 
     @classmethod
     def of(cls, node: Node) -> Self:
@@ -77,6 +83,7 @@ class NodeDescription(BaseModel):
             last_seen=node.last_seen_at,
             stale=node.stale,
             sources=[SourceCapability(source=s, metrics=ms) for s, ms in sorted(by_source.items())],
+            unavailable_sources=node.capabilities.unavailable_sources,
         )
 
 

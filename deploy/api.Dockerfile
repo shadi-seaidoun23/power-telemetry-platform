@@ -13,6 +13,7 @@ COPY edge/sender/pyproject.toml edge/sender/pyproject.toml
 COPY edge/simulator/pyproject.toml edge/simulator/pyproject.toml
 COPY services/detector/pyproject.toml services/detector/pyproject.toml
 COPY services/mcp_server/pyproject.toml services/mcp_server/pyproject.toml
+COPY edge/collector/pyproject.toml edge/collector/pyproject.toml
 RUN uv sync --frozen --no-dev --no-install-workspace --package ptp-api
 
 COPY services/api services/api

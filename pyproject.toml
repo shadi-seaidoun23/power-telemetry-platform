@@ -5,6 +5,7 @@ description = "Power & Telemetry Monitoring Platform (uv workspace root)"
 requires-python = ">=3.12"
 dependencies = [
     "ptp-api",
+    "ptp-collector",
     "ptp-contracts",
     "ptp-detector",
     "ptp-mcp-server",
@@ -21,12 +22,14 @@ members = [
     "services/detector",
     "services/mcp_server",
     "packages/contracts",
+    "edge/collector",
     "edge/sender",
     "edge/simulator",
 ]
 
 [tool.uv.sources]
 ptp-api = { workspace = true }
+ptp-collector = { workspace = true }
 ptp-contracts = { workspace = true }
 ptp-detector = { workspace = true }
 ptp-mcp-server = { workspace = true }
@@ -44,6 +47,7 @@ dev = [
     "ruff>=0.8",
     "schemathesis>=4",
     "testcontainers[postgres]>=4.15,<5",
+    "types-psutil>=6",
 ]
 
 [tool.ruff]
@@ -57,6 +61,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.ruff.lint.isort]
 known-first-party = [
     "ptp_api",
+    "ptp_collector",
     "ptp_contracts",
     "ptp_detector",
     "ptp_mcp",
@@ -76,12 +81,13 @@ mypy_path = [
     "services/detector/src",
     "services/mcp_server/src",
     "packages/contracts/src",
+    "edge/collector/src",
     "edge/sender/src",
     "edge/simulator/src",
 ]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = ["testcontainers.*", "pynvml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -91,7 +97,15 @@ markers = ["integration: needs Docker (Testcontainers)"]
 
 # `make test` runs pytest with `--cov`; CI fails when total coverage drops under 80%.
 [tool.coverage.run]
-source = ["ptp_api", "ptp_contracts", "ptp_detector", "ptp_mcp", "ptp_sender", "ptp_simulator"]
+source = [
+    "ptp_api",
+    "ptp_collector",
+    "ptp_contracts",
+    "ptp_detector",
+    "ptp_mcp",
+    "ptp_sender",
+    "ptp_simulator",
+]
 branch = true
 
 [tool.coverage.report]

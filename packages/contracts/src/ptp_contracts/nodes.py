@@ -32,12 +32,33 @@ class MetricCapability(BaseModel):
     source: SourceName
 
 
+class UnavailableSource(BaseModel):
+    """A Source the Collector looked for but cannot read on this Node, and why."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: SourceName
+    reason: str = Field(
+        min_length=1,
+        max_length=512,
+        pattern=r"^[^\x00]+$",
+        description="Why the Source cannot be read, e.g. a missing device or a file that "
+        "needs permission.",
+        examples=["NVML found no NVIDIA GPU"],
+    )
+
+
 class Capabilities(BaseModel):
     """The Sources and metrics a Node actually has, as detected by its Collector."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     metrics: list[MetricCapability] = Field(description="Each metric once.")
+    unavailable_sources: list[UnavailableSource] = Field(
+        default_factory=list,
+        description="Sources the Collector probed and could not use, with the reason. Optional"
+        " (added after the first release): empty when the Node reported none.",
+    )
 
     @model_validator(mode="after")
     def _metrics_are_unique(self) -> Self:

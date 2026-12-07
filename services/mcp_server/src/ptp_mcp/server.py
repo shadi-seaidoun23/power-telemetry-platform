@@ -107,7 +107,8 @@ def build_server(api: FleetApi | str) -> MCPServer:
     @_api_errors_as_tool_errors
     async def describe_node(node: NodeRef) -> NodeDescription:
         """One Node in detail, with its Capabilities: the metrics it can report (with units),
-        grouped by the Source they are read from. Ask other tools only for these metrics."""
+        grouped by the Source they are read from, plus the Sources its Collector could not use
+        and why. Ask other tools only for these metrics."""
         return NodeDescription.of(await _resolve(fleet, node))
 
     @server.tool()

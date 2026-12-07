@@ -3,7 +3,7 @@ ENV_FILE := $(if $(wildcard .env),.env,.env.example)
 COMPOSE  := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
 UV       ?= uv
 
-.PHONY: up down lint typecheck test simulate latency score web-dev web-test
+.PHONY: up down lint typecheck test simulate collect latency score web-dev web-test
 
 # Build and start TimescaleDB, the API and the dashboard (http://127.0.0.1:8080 by
 # default, WEB_HOST_PORT), waiting until all are healthy.
@@ -42,6 +42,18 @@ simulate:
 	$(UV) run python -m ptp_simulator --api-url $(API_URL) --nodes $(NODES) \
 		--scenario $(SCENARIO) --duration $(DURATION) $(if $(NAME),--name $(NAME)) \
 		$(if $(SEED),--seed $(SEED))
+
+# Run the Collector on this machine against the running platform: it probes every Source,
+# logs which were found or skipped (and why), registers this host as a real Node and sends
+# Samples once a second. On macOS only psutil is found. Linux: see edge/collector/README.md
+# for reading the CPU energy counter without root. Runs until Ctrl-C unless DURATION is
+# given (simulate's default of 15 does not apply).
+# Usage: make collect [NAME=<hostname>] [DURATION=] [SYS_ROOT=/sys] [API_URL=...]
+SYS_ROOT ?=
+collect:
+	$(UV) run python -m ptp_collector --api-url $(API_URL) $(if $(NAME),--name $(NAME)) \
+		$(if $(filter command line environment,$(origin DURATION)),--duration $(DURATION)) \
+		$(if $(SYS_ROOT),--sys-root $(SYS_ROOT))
 
 # Print p50/p99 end-to-end latency and Samples per minute from the running API's /metrics.
 latency:

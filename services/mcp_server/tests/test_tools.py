@@ -69,6 +69,24 @@ async def test_describe_node_groups_its_capabilities_by_source(
     ]
 
 
+async def test_describe_node_says_which_sources_the_collector_could_not_use_and_why(
+    mcp: Client, register: Callable[..., Any]
+) -> None:
+    node = register(
+        unavailable=[
+            {"source": "nvml", "reason": "NVML found no NVIDIA GPU"},
+            {"source": "amdgpu", "reason": "no amdgpu GPU under /sys/class/hwmon"},
+        ]
+    )
+
+    described = await call(mcp, "describe_node", node=node.name)
+
+    assert described["unavailable_sources"] == [
+        {"source": "nvml", "reason": "NVML found no NVIDIA GPU"},
+        {"source": "amdgpu", "reason": "no amdgpu GPU under /sys/class/hwmon"},
+    ]
+
+
 async def test_an_unknown_node_is_a_tool_error_that_lists_the_known_ones(
     mcp: Client, register: Callable[..., Any]
 ) -> None:
