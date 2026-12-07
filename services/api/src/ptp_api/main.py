@@ -21,12 +21,13 @@ from psycopg import Connection
 from psycopg_pool import ConnectionPool
 from pydantic import AwareDatetime, BeforeValidator, ValidationError
 
-from ptp_api import attribution, logs, nodes, processes, samples
+from ptp_api import anomalies, attribution, logs, nodes, processes, samples
 from ptp_api.migrations import migrate
 from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
 from ptp_api.telemetry import ApiMetrics
 from ptp_contracts import (
+    Anomaly,
     Attribution,
     EfficiencyRanking,
     Health,
@@ -438,6 +439,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> EfficiencyRanking:
         _check_window(start, end)
         return attribution.efficiency(conn, start, end, settings.attribution_snapshot_max_age_s)
+
+    @app.get(
+        "/v1/anomalies",
+        response_model=list[Anomaly],
+        tags=["read"],
+        summary="Anomalies overlapping [start, end), for one Node or the whole fleet",
+        description="An Anomaly overlaps the window when it starts before `end` and ends after"
+        " `start`; one still going on (`end: null`) overlaps every window after its start."
+        " Oldest start first. A `node` the platform does not know has no Anomalies.",
+    )
+    def list_anomalies(
+        conn: Db,
+        start: AwareDatetime,
+        end: AwareDatetime,
+        node: Annotated[UUID | None, Query(description="Only this Node's Anomalies.")] = None,
+    ) -> list[Anomaly]:
+        _check_window(start, end)
+        return anomalies.overlapping(conn, start, end, node)
 
     return app
 

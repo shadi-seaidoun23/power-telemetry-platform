@@ -1,5 +1,6 @@
 """Shared API contract models."""
 
+from ptp_contracts.anomalies import Anomaly
 from ptp_contracts.health import Health, Readiness
 from ptp_contracts.nodes import (
     Capabilities,
@@ -36,6 +37,7 @@ from ptp_contracts.samples import (
 __all__ = [
     "ATTRIBUTION_METHOD",
     "ATTRIBUTION_METHOD_DESCRIPTION",
+    "Anomaly",
     "Attribution",
     "Capabilities",
     "EfficiencyRanking",

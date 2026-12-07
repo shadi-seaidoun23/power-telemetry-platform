@@ -11,6 +11,7 @@ members = [
     "power-telemetry-platform",
     "ptp-api",
     "ptp-contracts",
+    "ptp-detector",
     "ptp-sender",
     "ptp-simulator",
 ]
@@ -746,6 +747,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "ptp-api" },
     { name = "ptp-contracts" },
+    { name = "ptp-detector" },
     { name = "ptp-sender" },
     { name = "ptp-simulator" },
 ]
@@ -765,6 +767,7 @@ dev = [
 requires-dist = [
     { name = "ptp-api", editable = "services/api" },
     { name = "ptp-contracts", editable = "packages/contracts" },
+    { name = "ptp-detector", editable = "services/detector" },
     { name = "ptp-sender", editable = "edge/sender" },
     { name = "ptp-simulator", editable = "edge/simulator" },
 ]
@@ -905,6 +908,34 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.9,<3" }]
+
+[[package]]
+name = "ptp-detector"
+version = "0.1.0"
+source = { editable = "services/detector" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "ptp-contracts" },
+    { name = "pydantic-settings" },
+]
+
+[package.optional-dependencies]
+score = [
+    { name = "ptp-api" },
+    { name = "ptp-simulator" },
+    { name = "testcontainers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "ptp-api", marker = "extra == 'score'", editable = "services/api" },
+    { name = "ptp-contracts", editable = "packages/contracts" },
+    { name = "ptp-simulator", marker = "extra == 'score'", editable = "edge/simulator" },
+    { name = "pydantic-settings", specifier = ">=2.6,<3" },
+    { name = "testcontainers", extras = ["postgres"], marker = "extra == 'score'", specifier = ">=4.15,<5" },
+]
+provides-extras = ["score"]
 
 [[package]]
 name = "ptp-sender"

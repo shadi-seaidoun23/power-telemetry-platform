@@ -49,6 +49,27 @@ services:
       timeout: 5s
       retries: 30
 
+  detector:
+    # Finds Anomalies in the 1-minute rollups every minute (ticket 09). The API owns the
+    # schema (it runs the migrations), so the detector starts once the API is healthy.
+    build:
+      context: ..
+      dockerfile: deploy/detector.Dockerfile
+    environment:
+      PTP_DATABASE_URL: ${PTP_DATABASE_URL:-postgresql://ptp:ptp@db:5432/telemetry}
+      PTP_LOG_LEVEL: ${PTP_LOG_LEVEL:-INFO}
+      PTP_DETECTOR_WINDOW: ${PTP_DETECTOR_WINDOW:-30}
+      PTP_DETECTOR_THRESHOLD: ${PTP_DETECTOR_THRESHOLD:-4}
+      PTP_DETECTOR_MIN_POINTS: ${PTP_DETECTOR_MIN_POINTS:-15}
+      PTP_DETECTOR_MIN_STD_RATIO: ${PTP_DETECTOR_MIN_STD_RATIO:-0.01}
+      PTP_DETECTOR_LOOKBACK: ${PTP_DETECTOR_LOOKBACK:-PT3H}
+      PTP_DETECTOR_SETTLE: ${PTP_DETECTOR_SETTLE:-PT1M}
+      PTP_DETECTOR_INTERVAL_S: ${PTP_DETECTOR_INTERVAL_S:-60}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   web:
     build:
       context: ../web

@@ -3,7 +3,7 @@ ENV_FILE := $(if $(wildcard .env),.env,.env.example)
 COMPOSE  := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
 UV       ?= uv
 
-.PHONY: up down lint typecheck test simulate latency web-dev web-test
+.PHONY: up down lint typecheck test simulate latency score web-dev web-test
 
 # Build and start TimescaleDB, the API and the dashboard (http://127.0.0.1:8080 by
 # default, WEB_HOST_PORT), waiting until all are healthy.
@@ -45,6 +45,14 @@ simulate:
 # Print p50/p99 end-to-end latency and Samples per minute from the running API's /metrics.
 latency:
 	$(UV) run python -m ptp_api.latency_report --url $(API_URL)/metrics
+
+# Score the anomaly detector: Simulated nodes (2 per scenario) play 100 simulated minutes
+# against a throwaway API and TimescaleDB (Testcontainers, so Docker must run; not `make up`),
+# the detector runs, and precision, recall and median detection delay are printed per scenario.
+# Usage: make score [SCORE_ARGS="--seed 3 --nodes 20 --threshold 5"]  (see --help)
+SCORE_ARGS ?=
+score:
+	$(UV) run python -m ptp_detector.score $(SCORE_ARGS)
 
 # Dashboard in dev mode (http://127.0.0.1:5173), forwarding /v1 to API_URL.
 web-dev:
