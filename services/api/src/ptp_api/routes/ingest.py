@@ -89,10 +89,10 @@ def _check_counts(batch: SampleBatch, settings: Settings) -> None:
         raise _too_large(
             f"Batch has {len(batch.samples)} Samples; the limit is {settings.ingest_max_samples}."
         )
-    if len(batch.processes) > settings.ingest_max_samples:
+    if len(batch.processes) > settings.ingest_max_processes:
         raise _too_large(
             f"Batch has {len(batch.processes)} process snapshots; the limit is "
-            f"{settings.ingest_max_samples}."
+            f"{settings.ingest_max_processes}."
         )
 
 

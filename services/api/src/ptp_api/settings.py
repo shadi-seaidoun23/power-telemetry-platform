@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     ingest_max_samples: int = 5000
     """Largest number of Samples one `POST /v1/ingest` batch may carry (else 413)."""
 
+    ingest_max_processes: int = 5000
+    """Largest number of process snapshots one `POST /v1/ingest` batch may carry (else 413)."""
+
     ingest_max_bytes: int = 1_048_576
     """Largest `POST /v1/ingest` body in bytes (else 413)."""
 

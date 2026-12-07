@@ -36,6 +36,8 @@ def api_settings(timescale_url: str) -> Settings:
     return Settings(
         database_url=timescale_url,
         ingest_max_samples=100,
+        # Lower than the Sample limit, so tests show each limit stands alone.
+        ingest_max_processes=40,
         ingest_max_bytes=64_000,
         read_max_points=100,
         # Not the defaults, so tests show retention follows the config.
