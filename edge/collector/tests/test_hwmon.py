@@ -68,7 +68,7 @@ def test_a_machine_without_a_cpu_temperature_sensor_has_no_cpu_temp(sysfs: FakeS
     probe = CpuTempSource(sysfs.root).probe()
 
     assert not probe.available
-    assert probe.reason == f"no coretemp or k10temp sensor under {sysfs.root}/class/hwmon"
+    assert probe.reason == f"no coretemp or k10temp hwmon entry under {sysfs.root}/class/hwmon"
 
 
 def amd_gpu(sysfs: FakeSys, index: int, power_files: dict[str, object]) -> None:

@@ -2,7 +2,7 @@
 
 A small but real monitoring platform for power and telemetry from several machines (**Nodes**),
 with an MCP server so an AI agent can investigate what the hardware did, in plain English. A
-Collector on each machine detects which Sources it has (CPU energy counters, hwmon sensors,
+Collector on each Node detects which Sources it has (CPU energy counters, hwmon sensors,
 AMD and NVIDIA GPUs, psutil), reads them once a second and ships batches over HTTP with
 retries and a disk spool. A FastAPI service stores them in TimescaleDB with rollups,
 compression and retention. A detector job flags Anomalies, which are scored against Simulated
@@ -96,7 +96,7 @@ Needs Docker (with Compose) and [uv](https://docs.astral.sh/uv/). Node.js is nee
 git clone <this repo> && cd power-telemetry-platform
 make up                                   # TimescaleDB, API, detector, dashboard; waits until healthy
 make simulate NODES=5 SCENARIO=all DURATION=300   # five Simulated nodes for 5 min
-make collect DURATION=60                  # this machine as a real Node (psutil only on macOS)
+make collect DURATION=60                  # this computer as a real Node (psutil only on macOS)
 make latency                              # p50/p99 end-to-end latency and Samples per minute
 make down                                 # stop; `make down V=1` also deletes the data
 ```
@@ -115,7 +115,7 @@ make down                                 # stop; `make down V=1` also deletes t
 
 ```sh
 make demo                 # platform + five Simulated nodes; prints what to open and ask
-make demo COLLECTOR=1     # ... plus this machine's Collector as a real Node
+make demo COLLECTOR=1     # ... plus this computer's Collector as a real Node
 make demo-outage          # stop the API for 20 s while the Nodes keep sampling
 make demo-stop            # stop the Nodes and the platform, delete the demo data
 ```

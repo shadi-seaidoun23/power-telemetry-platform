@@ -1,6 +1,6 @@
 """Process snapshots for Simulated nodes: a Node's top processes at each tick.
 
-A scenario keeps one `ProcessTable` and calls `snapshot` each tick with how busy the machine
+A scenario keeps one `ProcessTable` and calls `snapshot` each tick with how busy the Node
 is and which named workloads run then (e.g. `{"stress-ng": 760.0}` during a power spike).
 The rest of the CPU goes to background desktop processes. Ticket 08's scenarios choose the
 workloads; `IdleScenario` uses none.
@@ -56,7 +56,7 @@ class ProcessTable:
     ) -> list[ProcessSnapshot]:
         """The top processes at `time`, busiest first.
 
-        `busy_pct` is the whole machine's CPU use (as `cpu.util_pct`, 0-100). `workloads`
+        `busy_pct` is the whole Node's CPU use (as `cpu.util_pct`, 0-100). `workloads`
         maps a process name to its CPU use in percent of one core (up to `cores` x 100).
         `gpu` maps names to GPU use in percent; given at all, the other processes report 0.
         """
@@ -71,7 +71,7 @@ class ProcessTable:
         for name, weight in weights.items():
             if name not in cpu:
                 cpu[name] = rest * weight / total_weight
-        # Rounded down, so the top N never adds up to more than the machine used.
+        # Rounded down, so the top N never adds up to more than the Node used.
         rounded = {name: int(pct * 10) / 10 for name, pct in cpu.items()}
         top = sorted(rounded, key=lambda n: (-rounded[n], n))[: self._top_n]
         return [

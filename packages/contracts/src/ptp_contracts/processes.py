@@ -101,7 +101,7 @@ ATTRIBUTION_METHOD_DESCRIPTION = (
     " their GPU use, or CPU use where the snapshot has no GPU data. Only the top processes are"
     " in a snapshot, so idle power and the power of smaller processes are spread over them."
     " Power Samples with no snapshot nearby stay unattributed. Energy assumes the power"
-    " Samples cover the window evenly. No Source measures per-process power: this is an"
+    " Samples cover the window evenly. No Source measures power per process: this is an"
     " estimate."
 )
 

@@ -1,7 +1,7 @@
 [project]
 name = "ptp-collector"
 version = "0.1.0"
-description = "Collector: probes this machine's Sources and sends real Samples to the platform"
+description = "Collector: probes its Node's Sources and sends real Samples to the platform"
 requires-python = ">=3.12"
 dependencies = [
     "httpx2>=2.18",

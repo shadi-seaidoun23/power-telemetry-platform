@@ -21,7 +21,7 @@ def no_pynvml() -> object:
 
 
 def intel_desktop(sysfs: FakeSys) -> None:
-    """An Intel machine with a readable package counter and coretemp, but no AMD GPU."""
+    """An Intel Node with a readable package counter and coretemp, but no AMD GPU."""
     sysfs.rapl_zone("intel-rapl:0", "package-0", energy_uj=1_000_000)
     sysfs.hwmon(0, "coretemp", {"temp1_label": "Package id 0", "temp1_input": 48000})
 
@@ -108,8 +108,8 @@ def test_a_source_reporting_a_metric_already_taken_is_skipped(sysfs: FakeSys) ->
 T0 = datetime(2026, 12, 7, 9, tzinfo=UTC)
 
 
-class Machine:
-    """Time on a fake machine whose CPU package uses 10 J every second."""
+class FakeNode:
+    """Time on a fake Node whose CPU package uses 10 J every second."""
 
     def __init__(self, sysfs: FakeSys, clock: FakeClock) -> None:
         self.counter = sysfs.root / "class/powercap/intel-rapl:0/energy_uj"
@@ -129,21 +129,21 @@ class Machine:
 def run_collector(
     sysfs: FakeSys, clock: FakeClock, seconds: int, *, before_tick: Callable[[int], object] = id
 ) -> list[SampleBatch]:
-    machine = Machine(sysfs, clock)
+    node = FakeNode(sysfs, clock)
     detection = detect([PowercapSource(sysfs.root, clock=clock), CpuTempSource(sysfs.root)])
     batches: list[SampleBatch] = []
     sender = BatchingSender(batches.append, max_interval_s=3600, clock=clock)
     ticks = iter(range(seconds))
 
     def sleep(s: float) -> None:
-        machine.sleep(s)
+        node.sleep(s)
         before_tick(next(ticks, seconds))
 
     collect(
         detection.sources,
         sender,
         duration_s=seconds,
-        wall=machine.wall,
+        wall=node.wall,
         sleep=sleep,
         clock=clock,
     )

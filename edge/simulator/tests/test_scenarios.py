@@ -158,7 +158,7 @@ def test_process_snapshots_show_the_faults_workload_owning_most_of_the_cpu() -> 
 
     for t, util, top in snapshots:
         assert len(top) == 5
-        assert sum(p.cpu_pct for p in top) <= util * 8  # never more than the machine used
+        assert sum(p.cpu_pct for p in top) <= util * 8  # never more than the Node used
         if inside(t, faults):
             assert top[0].name == "blender"
             assert top[0].cpu_pct > 0.8 * util * 8

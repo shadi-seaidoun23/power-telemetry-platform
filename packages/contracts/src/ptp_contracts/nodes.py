@@ -42,7 +42,7 @@ class UnavailableSource(BaseModel):
         min_length=1,
         max_length=512,
         pattern=r"^[^\x00]+$",
-        description="Why the Source cannot be read, e.g. a missing device or a file that "
+        description="Why the Source cannot be read, e.g. missing hardware or a file that "
         "needs permission.",
         examples=["NVML found no NVIDIA GPU"],
     )

@@ -3,7 +3,7 @@
 The program on a real Node that reads its Sources and sends Samples to the platform.
 
 ```sh
-make collect                    # until Ctrl-C; the Node is named after this host
+make collect                    # until Ctrl-C; the Node is named after this computer's hostname
 make collect DURATION=60 NAME=desk API_URL=http://127.0.0.1:8000
 python -m ptp_collector --help  # every option (sysfs root, credentials, sender settings)
 ```
@@ -19,7 +19,7 @@ Source fails while it runs, that is logged once and the other Sources carry on.
 | Source | Metrics | Where from |
 |---|---|---|
 | `psutil` | `cpu.util_pct` (%), `mem.used_pct` (%), `cpu.freq_mhz` (MHz, where psutil has it), plus the top 5 processes by CPU each second | psutil (Linux and macOS) |
-| `powercap` | `cpu.package.power_w` (W): energy used between two readings divided by the time between them, summed over CPU packages | `<sys>/class/powercap/intel-rapl:N/energy_uj` |
+| `powercap` | `cpu.package.power_w` (W): energy used between two reads of the counter divided by the time between them, summed over CPU packages | `<sys>/class/powercap/intel-rapl:N/energy_uj` |
 | `hwmon` | `cpu.temp_c` (°C): hottest package. Intel uses `coretemp` "Package id N". AMD uses `k10temp` Tdie, or Tctl if there is no Tdie | `<sys>/class/hwmon/hwmon*/temp*_input` |
 | `amdgpu` | `gpu.N.power_w` (W), `gpu.N.freq_mhz` (MHz), `gpu.N.temp_c` (°C), `gpu.N.util_pct` (%) | amdgpu hwmon: `power1_average` if present, else `power1_input`; `freq1_input`, `temp1_input`, `device/gpu_busy_percent` |
 | `nvml` | `gpu.N.power_w`, `gpu.N.temp_c`, `gpu.N.freq_mhz`, `gpu.N.util_pct` | NVIDIA's `nvidia-ml-py`. Available only when the NVIDIA driver library loads and finds a GPU |
@@ -32,13 +32,13 @@ directly.
 `/sys/class/powercap` and `/sys/class/hwmon` bind-mounted read-only. Tests build fake trees
 there.
 
-**Counter wraparound.** `energy_uj` restarts from 0 after `max_energy_range_uj`. When a reading
-is lower than the one before, the Collector adds that range back. If two readings cannot come
+**Counter wraparound.** `energy_uj` restarts from 0 after `max_energy_range_uj`. When a counter value
+is lower than the one before, the Collector adds that range back. If two counter values cannot come
 from one counter of that range (for example, a value above the range), it skips that interval.
-It never sends a negative power. The first reading after startup has nothing to compare
+It never sends a negative power. The first counter value after startup has nothing to compare
 against, so power starts one second later.
 
-**macOS.** Only psutil is found. Power readings there come from `powermetrics`, which needs
+**macOS.** Only psutil is found. Power figures there come from `powermetrics`, which needs
 root, and that is out of scope for the MVP. Processes psutil may not inspect (on macOS,
 typically root's and other users') are left out of the top 5.
 

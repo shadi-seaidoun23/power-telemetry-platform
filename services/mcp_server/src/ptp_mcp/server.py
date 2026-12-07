@@ -50,8 +50,9 @@ End = Annotated[
 INSTRUCTIONS = """\
 Read-only access to a fleet of Nodes (machines) reporting power and telemetry.
 Start with `list_nodes`, then `describe_node` to see which metrics a Node reports: ask only
-for those. Times are ISO 8601 with a timezone (UTC if unsure). Attribution (per-process power)
-is always an estimate, never a measurement; say so when you use it."""
+for those. Times are ISO 8601 with a timezone (UTC if unsure). Attribution (each process's
+estimated share of a Node's power) is always an estimate, never a measurement; say so when you
+use it."""
 
 INCIDENT_SUMMARY = """\
 Investigate what happened on Node `{node}` around {timestamp} and write a short Incident \
@@ -71,9 +72,9 @@ Then write the Incident summary in at most 150 words:
 - **What happened:** metric, peak value with its unit, start and end times (UTC).
 - **Likely cause:** the process or workload, and why you think so.
 - **Evidence:** the exact numbers and which tool they came from.
-- **Confidence and gaps:** say that per-process power (Attribution) is an estimate, not a \
-measurement; say whether the Anomaly is still going on (`end` null); name any data that \
-was missing (for example a metric the Node does not report, or the Node was stale).
+- **Confidence and gaps:** say that Attribution (each process's share of power) is an \
+estimate, not a measurement; say whether the Anomaly is still going on (`end` null); name any \
+data that was missing (for example a metric the Node does not report, or the Node was stale).
 """
 
 
@@ -143,7 +144,7 @@ def build_server(api: FleetApi | str) -> MCPServer:
         metric: MetricRef, window: Window = "1h", end: End = None
     ) -> MetricComparison:
         """One metric across every Node that reported it in the window, highest average
-        first, with p95, min and max: the way to spot the outlier machine."""
+        first, with p95, min and max: the way to spot the Node that stands out."""
         start, stop = _window(window, end)
         return await fleet.compare(metric, start, stop)
 

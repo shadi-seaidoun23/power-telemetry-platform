@@ -62,7 +62,7 @@ def start(
     """
     detection = detect(sources)
     if not detection.sources:
-        raise RuntimeError("no Source found on this machine; nothing to collect")
+        raise RuntimeError("no Source found on this Node; nothing to collect")
     registration = NodeRegistration(name=name, kind="real", capabilities=detection.capabilities)
     creds = register(http, registration, credentials_file)
     sender, delivery = build_sender(config, http, creds.token, clock=clock)

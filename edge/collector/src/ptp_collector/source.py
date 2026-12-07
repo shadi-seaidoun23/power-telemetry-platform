@@ -1,7 +1,7 @@
 """The one interface every Source shares: `probe` once at startup, then `read` each interval.
 
 A Source is one place the Collector can read hardware data from. `probe` says whether this
-machine has it, and if not, why (so the operator can fix it); `read` returns its Samples at
+Node has it, and if not, why (so the operator can fix it); `read` returns its Samples at
 one instant, plus process snapshots for a Source that has them. Sources that read files do so
 under a root folder (default `/sys`), so tests and containers can point them elsewhere.
 """
@@ -50,7 +50,7 @@ class Source(Protocol):
     """The Source's name in Capabilities, e.g. `powercap`."""
 
     def probe(self) -> Probe:
-        """Look for the Source on this machine; called once, before any `read`."""
+        """Look for the Source on this Node; called once, before any `read`."""
         ...
 
     def read(self, time: datetime) -> SourceRead:

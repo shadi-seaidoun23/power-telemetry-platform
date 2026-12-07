@@ -25,7 +25,7 @@ def test_idle_reports_its_top_5_processes_each_tick_consistent_with_cpu_load() -
         cpu = [p.cpu_pct for p in procs]
         assert cpu == sorted(cpu, reverse=True)
         assert all(p.gpu_pct is None for p in procs)  # the idle desktop has no GPU Source
-        # The top 5 can't use more than the whole machine did (util is % of all cores).
+        # The top 5 can't use more than the whole Node did (util is % of all cores).
         assert sum(cpu) <= util * CORES + 0.5
         assert len({p.pid for p in procs}) == 5
 
@@ -41,7 +41,7 @@ def test_a_named_workload_tops_the_list_with_a_stable_pid() -> None:
     assert all(t[0].name == "stress-ng" for t in ticks)
     assert all(700.0 <= t[0].cpu_pct <= 800.0 for t in ticks)
     assert len({t[0].pid for t in ticks}) == 1
-    # The rest of the machine's 95 % goes to background processes below it.
+    # The rest of the Node's 95 % goes to background processes below it.
     assert all(t[1].cpu_pct < t[0].cpu_pct for t in ticks)
 
 

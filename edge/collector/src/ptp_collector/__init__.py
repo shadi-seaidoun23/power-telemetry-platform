@@ -1,4 +1,4 @@
-"""Collector: probes this machine's Sources and sends real Samples to the platform.
+"""Collector: probes its Node's Sources and sends real Samples to the platform.
 
 Each Source (`source.Source`) is probed once (`probe`: found, or skipped with a reason) and
 then read once a second (`read`: Samples, plus process snapshots from psutil). File-based

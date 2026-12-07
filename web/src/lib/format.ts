@@ -38,7 +38,7 @@ function formatSpan(ms: number): string {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 }
 
-/** A reading with its unit: whole numbers from 100 up, one decimal below. */
+/** A Sample value with its unit: whole numbers from 100 up, one decimal below. */
 export function formatValue(value: number, unit: string | null): string {
   const number = Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1);
   if (unit === null) return number;

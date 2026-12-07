@@ -44,8 +44,8 @@ simulate:
 		--scenario $(SCENARIO) --duration $(DURATION) $(if $(NAME),--name $(NAME)) \
 		$(if $(SEED),--seed $(SEED))
 
-# Run the Collector on this machine against the running platform: it probes every Source,
-# logs which were found or skipped (and why), registers this host as a real Node and sends
+# Run the Collector on this computer against the running platform: it probes every Source,
+# logs which were found or skipped (and why), registers this computer as a real Node and sends
 # Samples once a second. On macOS only psutil is found. Linux: see edge/collector/README.md
 # for reading the CPU energy counter without root. Runs until Ctrl-C unless DURATION is
 # given (simulate's default of 15 does not apply).
@@ -81,7 +81,7 @@ web-test:
 # scenario; node-3 plays power-spike) 30 min of normal history so the detector has a baseline
 # (deploy/demo_history.py), then runs them live in the background for DEMO_MINUTES. Their
 # Injected faults start about a minute later. COLLECTOR=1 also runs the Collector on this
-# machine as a real Node. Logs, credentials and the ground truth live in DEMO_STATE.
+# computer as a real Node. Logs, credentials and the ground truth live in DEMO_STATE.
 # Usage: make demo [DEMO_MINUTES=30] [COLLECTOR=1]; then make demo-outage; make demo-stop.
 DEMO_STATE        ?= $(HOME)/.local/state/ptp/demo
 DEMO_MINUTES      ?= 30
@@ -110,7 +110,7 @@ demo: up
 			--credentials-dir $(DEMO_STATE)/nodes --spool-dir $(DEMO_STATE)/spool-collector \
 			--duration $$(( $(DEMO_MINUTES) * 60 )) > $(DEMO_STATE)/collector.log 2>&1 & \
 			echo $$! > $(DEMO_STATE)/collector.pid; \
-		sleep 5; echo; echo "Collector on this machine (log: $(DEMO_STATE)/collector.log):"; \
+		sleep 5; echo; echo "Collector on this computer, a real Node (log: $(DEMO_STATE)/collector.log):"; \
 		grep -oE 'Source [a-z]+ (found|skipped): .*' $(DEMO_STATE)/collector.log | cut -c1-150 || true; \
 	fi
 	@echo

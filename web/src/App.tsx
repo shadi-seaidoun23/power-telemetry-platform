@@ -88,9 +88,9 @@ export function App() {
           <div className="readout">
             <h2 id="chart-heading">{node ? node.name : "No Node selected"}</h2>
             {latest && series && (
-              <p className="reading">
-                <span className="reading-value">{formatValue(latest.value, series.unit)}</span>
-                <span className="reading-label">
+              <p className="latest">
+                <span className="latest-value">{formatValue(latest.value, series.unit)}</span>
+                <span className="latest-label">
                   {series.resolution === "raw" ? "latest Sample" : `latest ${series.resolution} average`}
                 </span>
               </p>

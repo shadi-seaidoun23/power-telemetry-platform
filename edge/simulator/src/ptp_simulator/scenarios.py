@@ -1,7 +1,7 @@
 """Scenarios a Simulated node can play, each with the Injected faults it plans.
 
 Every scenario drives one simple desktop model once a second. A scenario is a baseline
-`Phase` (how busy the machine is, how well it is cooled, which named workload runs) and,
+`Phase` (how busy the Node is, how well it is cooled, which named workload runs) and,
 for the scenarios with an Injected fault, a fault `Phase` played in the windows of a
 `FaultSchedule`. Times in a schedule count from the scenario's first Sample.
 
@@ -213,7 +213,7 @@ class DesktopScenario:
         power = _IDLE_POWER_W + _DYNAMIC_POWER_W * (util / 100.0) * (freq / _MAX_FREQ_MHZ) ** 2
         power = _clamp(power + rng.gauss(0.0, 0.6 + 0.02 * power), 3.0, 200.0)
 
-        # Temperature drifts towards a level set by power and cooling, with sensor noise.
+        # Temperature drifts towards a level set by power and cooling, with measurement noise.
         target_c = _AMBIENT_C + _C_PER_W * power / phase.cooling
         if self._temp_c is None:
             self._temp_c = _AMBIENT_C + _C_PER_W * power
@@ -246,7 +246,7 @@ class IdleScenario(DesktopScenario):
 
 
 class SteadyLoadScenario(DesktopScenario):
-    """A server-like desktop under a constant moderate load. No Injected faults."""
+    """A desktop doing a database's job under a constant moderate load. No Injected faults."""
 
     name = "steady-load"
     baseline = Phase(util_pct=55.0, mem_pct=48.0, workload="postgres")
@@ -263,7 +263,7 @@ class PowerSpikeScenario(DesktopScenario):
 
 
 class ThermalThrottleScenario(DesktopScenario):
-    """A machine under sustained heavy load whose cooling fails for a while: the
+    """A Node under sustained heavy load whose cooling fails for a while: the
     temperature climbs to the throttle point and the CPU lowers its clock (and power)."""
 
     name = "thermal-throttle"

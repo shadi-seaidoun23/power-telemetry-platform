@@ -1,6 +1,6 @@
 """Attribution: an estimate of each process's share of a Node's power over a window.
 
-No Source measures per-process power. Each power Sample is matched to the process snapshot
+No Source measures power per process. Each power Sample is matched to the process snapshot
 nearest in time and split across that snapshot's processes by their CPU use (GPU power by
 GPU use, where the snapshot has it). See `ATTRIBUTION_METHOD_DESCRIPTION`.
 """

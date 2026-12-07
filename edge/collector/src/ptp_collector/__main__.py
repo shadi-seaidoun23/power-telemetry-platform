@@ -1,4 +1,4 @@
-"""Run the Collector on this machine: `python -m ptp_collector [--duration 15]`.
+"""Run the Collector, making this computer a real Node: `python -m ptp_collector`.
 
 On startup it probes every known Source, logs which were found and which were skipped (and
 why), and registers this real Node with the result; its ID and token are kept in
@@ -28,18 +28,18 @@ def default_state_dir() -> Path:
 
 
 def host_name() -> str:
-    """This host's name, made a valid Node name (`Lab MacBook Pro.local` -> `Lab-MacBook-...`)."""
+    """The hostname, made a valid Node name (`Lab MacBook Pro.local` -> `Lab-MacBook-...`)."""
     name = re.sub(r"[^A-Za-z0-9._-]", "-", socket.gethostname()).lstrip("._-")[:128]
     return name or "collector"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Collect this machine's telemetry from every Source it has and send it to "
+        description="Collect this Node's telemetry from every Source it has and send it to "
         "the platform as a real Node."
     )
     parser.add_argument("--api-url", default=os.environ.get("PTP_API_URL", "http://127.0.0.1:8000"))
-    parser.add_argument("--name", help="The Node's name (default: this host's name).")
+    parser.add_argument("--name", help="The Node's name (default: the computer's hostname).")
     parser.add_argument(
         "--sys-root",
         type=Path,

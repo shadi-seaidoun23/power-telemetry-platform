@@ -67,7 +67,7 @@ class CpuTempSource:
         if not self._inputs:
             return Probe.missing(
                 self.name,
-                f"no coretemp or k10temp sensor under {self._root / 'class' / 'hwmon'}",
+                f"no coretemp or k10temp hwmon entry under {self._root / 'class' / 'hwmon'}",
             )
         return Probe.found(
             self.name, [MetricCapability(name="cpu.temp_c", unit="°C", source=self.name)]

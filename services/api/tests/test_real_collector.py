@@ -1,6 +1,6 @@
-"""Seam 1 end to end: the Collector detects Sources on a fake sysfs tree (plus psutil on this
-machine), registers as a real Node with those Capabilities, and its Samples read back through
-`/v1`."""
+"""Seam 1 end to end: the Collector detects Sources on a fake sysfs tree (plus psutil on the
+computer running the tests), registers as a real Node with those Capabilities, and its Samples
+read back through `/v1`."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
