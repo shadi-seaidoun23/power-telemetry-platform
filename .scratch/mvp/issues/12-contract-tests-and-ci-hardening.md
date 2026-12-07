@@ -18,7 +18,7 @@
 
 What changed:
 - `services/api/tests/test_contract.py`: Schemathesis 4 (`schemathesis.pytest.from_fixture`) tests every operation of the running API (uvicorn on a free port, a second app instance, so `pause_policies()` runs first) against its own `/openapi.json`, on the Testcontainers TimescaleDB, with all default checks. Every request carries the bearer token of a Node registered for the module. It runs inside `make test`, so in CI too. The same file pins each bug below with its own example.
-- Coverage: `pytest-cov`, `[tool.coverage]` in the root `pyproject.toml` (sources `ptp_api`, `ptp_contracts`, `ptp_sender`, `ptp_simulator`; branch coverage; `fail_under = 80`). `make test` runs `pytest --cov --cov-report=term-missing --cov-report=xml`. **Total: 93.62%** (94%) after merging ticket 07. Below 100% mostly: the two `__main__` modules (0%, CLI entry points), `ptp_sender/spool.py` 87%, `latency_report.py` 87%.
+- Coverage: `pytest-cov`, `[tool.coverage]` in the root `pyproject.toml` (sources `ptp_api`, `ptp_contracts`, `ptp_sender`, `ptp_simulator`; branch coverage; `fail_under = 80`). `make test` runs `pytest --cov --cov-report=term-missing --cov-report=xml`. **Total: 93.64%** (94%) after merging integration/mvp at d1585a0. Below 100% mostly: the two `__main__` modules (0%, CLI entry points), `ptp_sender/spool.py` 87%, `latency_report.py` 87%.
 - CI (`.github/workflows/ci.yml`): `checks` now also writes the coverage total to the job summary and uploads `coverage.xml`; `dockerfiles` lists every Compose service with a `build` section (context + Dockerfile, from `docker compose config`), and `images` builds each with buildx, `push: false`, GHA layer cache (today: `api`, `web`); `coverage-badge` (push to `main` only, `contents: write`) force-pushes a shields.io endpoint file `coverage.json` to an orphan `badges` branch. Ticket 13's `web` job is kept.
 
 Contract bugs Schemathesis found, fixed:
@@ -39,7 +39,7 @@ Deliberate exceptions (excluded per case in `deliberate_exceptions()`, nothing e
 - `positive_data_acceptance` where the rule cannot be written in OpenAPI: `end <= start` on the metrics, Attribution and efficiency reads; a metric declared twice in Capabilities (`uniqueItems` compares whole objects); a Sample or process snapshot UTC offset past ±14:00. The API answers a documented 422 in each.
 
 Commands and results:
-- `make test` (after merging integration/mvp at ccfdfa8): ruff, ruff format, mypy --strict clean; 141 passed (the contract test runs the 11 operations as subtests); coverage 93.62%, gate reached. The contract test alone passed 3 runs in a row.
+- `make test` (after merging integration/mvp at d1585a0): ruff, ruff format, mypy --strict clean; 143 passed (the contract test runs the 11 operations as subtests); coverage 93.64%, gate reached. The contract test alone passed 3 runs in a row.
 - Gate fails when missed: `uv run pytest --cov -q services/api/tests/test_healthz.py` → `FAIL Required test coverage of 80.0% not reached. Total coverage: 45.51%`, exit 1.
 - Workflow: `uvx --from actionlint-py actionlint` (1.7.12) with shellcheck (`shellcheck-py`) → no findings. The `dockerfiles` step run locally gives `[{"service":"api","context":".","file":"./deploy/api.Dockerfile"},{"service":"web","context":"web","file":"web/../deploy/web.Dockerfile"}]`.
 - `docker build -f deploy/api.Dockerfile .` built and imported `ptp_api.main`; the image was deleted afterwards. The web image was not built locally (it is ticket 13's; Compose builds it the same way).
