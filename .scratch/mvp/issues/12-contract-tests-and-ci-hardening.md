@@ -18,7 +18,7 @@
 
 What changed:
 - `services/api/tests/test_contract.py`: Schemathesis 4 (`schemathesis.pytest.from_fixture`) tests every operation of the running API (uvicorn on a free port, a second app instance, so `pause_policies()` runs first) against its own `/openapi.json`, on the Testcontainers TimescaleDB, with all default checks. Every request carries the bearer token of a Node registered for the module. It runs inside `make test`, so in CI too. The same file pins each bug below with its own example.
-- Coverage: `pytest-cov`, `[tool.coverage]` in the root `pyproject.toml` (sources `ptp_api`, `ptp_contracts`, `ptp_sender`, `ptp_simulator`; branch coverage; `fail_under = 80`). `make test` runs `pytest --cov --cov-report=term-missing --cov-report=xml`. **Total: 92.74%** (93%). Below 100% mostly: the two `__main__` modules (0%, CLI entry points), `ptp_sender/spool.py` 87%, `latency_report.py` 87%.
+- Coverage: `pytest-cov`, `[tool.coverage]` in the root `pyproject.toml` (sources `ptp_api`, `ptp_contracts`, `ptp_sender`, `ptp_simulator`; branch coverage; `fail_under = 80`). `make test` runs `pytest --cov --cov-report=term-missing --cov-report=xml`. **Total: 93.62%** (94%) after merging ticket 07. Below 100% mostly: the two `__main__` modules (0%, CLI entry points), `ptp_sender/spool.py` 87%, `latency_report.py` 87%.
 - CI (`.github/workflows/ci.yml`): `checks` now also writes the coverage total to the job summary and uploads `coverage.xml`; `dockerfiles` lists every Compose service with a `build` section (context + Dockerfile, from `docker compose config`), and `images` builds each with buildx, `push: false`, GHA layer cache (today: `api`, `web`); `coverage-badge` (push to `main` only, `contents: write`) force-pushes a shields.io endpoint file `coverage.json` to an orphan `badges` branch. Ticket 13's `web` job is kept.
 
 Contract bugs Schemathesis found, fixed:
@@ -30,12 +30,16 @@ Contract bugs Schemathesis found, fixed:
 6. A `Sample.time` with a UTC offset past ±15:59 (e.g. `-21:27`) gave 500 (PostgreSQL refuses it). Offsets past ±14:00 now get 422.
 7. A Capability `unit` containing NUL gave 500 (PostgreSQL text). `unit` now refuses control characters (pattern in the schema too).
 
+Found after merging ticket 07 (processes and Attribution):
+8. `ProcessSnapshot`: `pid` past 2^31-1 gave 500 (the column is `integer`); `rank` and `pid` now have the columns' bounds (`rank` ≤ 32767, smallint). `name` refuses NUL. `cpu_pct`/`gpu_pct` are strict (no `false`, no `"1"`); `rank`/`pid` take JSON integers (`5` or `5.0`) but not `true` or `"5"` (`JsonInt`). Its `time` shares `CollectorTime` (`ptp_contracts/times.py`) with `Sample.time`: strict, real UTC offset.
+9. `/v1/efficiency`, `/v1/nodes/{id}/attribution` and `/v1/nodes/{id}/processes` answered `{"detail": "<sentence>"}` for `end <= start` / bad `window`, but documented only FastAPI's list-of-errors 422. Those three and the metrics read now document 422 as either shape (`_unprocessable()` in `main.py`).
+
 Deliberate exceptions (excluded per case in `deliberate_exceptions()`, nothing excluded globally):
 - `unsupported_method` for `/v1/nodes/register`: `GET /v1/nodes/register` matches `GET /v1/nodes/{node_id}` and answers 422 ("register" is not a UUID) instead of 405. Both routes behave as documented.
-- `positive_data_acceptance` where the rule cannot be written in OpenAPI: `end <= start` on the metrics read; a metric declared twice in Capabilities (`uniqueItems` compares whole objects); a Sample UTC offset past ±14:00. The API answers a documented 422 in each.
+- `positive_data_acceptance` where the rule cannot be written in OpenAPI: `end <= start` on the metrics, Attribution and efficiency reads; a metric declared twice in Capabilities (`uniqueItems` compares whole objects); a Sample or process snapshot UTC offset past ±14:00. The API answers a documented 422 in each.
 
 Commands and results:
-- `make test`: ruff, ruff format, mypy --strict clean; 109 passed (includes the 8 Schemathesis operations as subtests); coverage 92.74%, gate reached.
+- `make test` (after merging integration/mvp at ccfdfa8): ruff, ruff format, mypy --strict clean; 141 passed (the contract test runs the 11 operations as subtests); coverage 93.62%, gate reached. The contract test alone passed 3 runs in a row.
 - Gate fails when missed: `uv run pytest --cov -q services/api/tests/test_healthz.py` → `FAIL Required test coverage of 80.0% not reached. Total coverage: 45.51%`, exit 1.
 - Workflow: `uvx --from actionlint-py actionlint` (1.7.12) with shellcheck (`shellcheck-py`) → no findings. The `dockerfiles` step run locally gives `[{"service":"api","context":".","file":"./deploy/api.Dockerfile"},{"service":"web","context":"web","file":"web/../deploy/web.Dockerfile"}]`.
 - `docker build -f deploy/api.Dockerfile .` built and imported `ptp_api.main`; the image was deleted afterwards. The web image was not built locally (it is ticket 13's; Compose builds it the same way).
@@ -50,5 +54,6 @@ The coverage badge shows once CI has run on `main` (it creates the `badges` bran
 
 Notes for later tickets:
 - New endpoints are covered by the contract test automatically. If one parses its body by hand (like ingest), add its models to the components the way `create_app` does for `SampleBatch`.
-- Tickets 07/08: `Sample.time`/`value` are now strict; send ISO date-time strings and JSON numbers.
+- Edge programs: `Sample` and `ProcessSnapshot` fields are now strict; send ISO date-time strings and JSON numbers (they already do).
+- A hand-raised 422 (string `detail`) needs `422: _unprocessable(...)` in the route's `responses`, or the contract test fails.
 - A new image: add a `build` section to `deploy/docker-compose.yml`; CI picks it up.

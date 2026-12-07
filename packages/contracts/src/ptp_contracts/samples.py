@@ -1,10 +1,12 @@
 """Sample batches sent by edge programs, and metric series served back."""
 
-from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from ptp_contracts.processes import ProcessSnapshot
+from ptp_contracts.times import CollectorTime
 
 MetricName = Annotated[
     str,
@@ -17,30 +19,16 @@ MetricName = Annotated[
     ),
 ]
 
-MAX_UTC_OFFSET = timedelta(hours=14)
-
 
 class Sample(BaseModel):
     """One metric value from one Node at one instant, as taken by its Collector."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Strict fields take only what the schema promises: a date-time string, a JSON number.
-    # Lax mode would also take a Unix timestamp as `time` and `true` or `"1.5"` as `value`.
-    time: AwareDatetime = Field(
-        strict=True, description="When the Collector took the Sample (with timezone)."
-    )
+    time: CollectorTime = Field(description="When the Collector took the Sample (with timezone).")
     metric: MetricName
+    # Strict: a JSON number only; lax mode would take `true` or `"1.5"`.
     value: float = Field(allow_inf_nan=False, strict=True)
-
-    @field_validator("time")
-    @classmethod
-    def _real_utc_offset(cls, time: datetime) -> datetime:
-        # Real offsets run from -12:00 to +14:00; PostgreSQL refuses those past ±15:59.
-        offset = time.utcoffset()
-        if offset is not None and abs(offset) > MAX_UTC_OFFSET:
-            raise ValueError("UTC offset must be within ±14:00")
-        return time
 
 
 class SampleBatch(BaseModel):
@@ -52,6 +40,10 @@ class SampleBatch(BaseModel):
         description="Chosen by the sender; a batch sent again with the same ID is stored once."
     )
     samples: list[Sample] = Field(min_length=1)
+    processes: list[ProcessSnapshot] = Field(
+        default_factory=list,
+        description="The Node's top processes at the instants of this batch (may be empty).",
+    )
 
 
 class IngestResult(BaseModel):
@@ -59,6 +51,9 @@ class IngestResult(BaseModel):
 
     batch_id: UUID
     accepted: int = Field(description="Samples stored by the request that first committed it.")
+    processes_accepted: int = Field(
+        default=0, description="Process snapshots stored by the request that first committed it."
+    )
     duplicate: bool = Field(description="True when this batch ID had already been stored.")
     committed_at: AwareDatetime = Field(description="Server time the batch was committed.")
 

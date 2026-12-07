@@ -14,6 +14,8 @@ def apply_retention(settings: Settings) -> None:
     """Make each table's retention policy match `settings`, replacing any earlier one."""
     drop_after: dict[str, timedelta] = {
         "samples": settings.retention_raw,
+        # Process snapshots are raw data too, and Attribution needs the Samples beside them.
+        "process_snapshots": settings.retention_raw,
         "samples_1m": settings.retention_1m,
         "samples_1h": settings.retention_1h,
     }

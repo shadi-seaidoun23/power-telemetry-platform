@@ -28,7 +28,7 @@ from schemathesis.specs.openapi.schemas import OpenApiSchema
 from ptp_api.main import create_app
 from ptp_api.settings import Settings
 from ptp_contracts import NodeCredentials
-from ptp_contracts.samples import MAX_UTC_OFFSET
+from ptp_contracts.times import MAX_UTC_OFFSET
 
 pytestmark = pytest.mark.integration
 
@@ -110,8 +110,9 @@ def deliberate_exceptions(case: Case[Any]) -> list[CheckFunction]:
         # `date-time` allows any offset, but PostgreSQL refuses those past ±15:59, so the
         # API takes only real ones (within ±14:00) and answers 422 otherwise.
         excluded.append(positive_data_acceptance)
-    if case.path == "/v1/nodes/{node_id}/metrics" and _end_not_after_start(case):
-        # OpenAPI cannot say `end` must be after `start`; the API answers 422, as documented.
+    if _end_not_after_start(case):
+        # OpenAPI cannot say `end` must be after `start` (metrics, Attribution, efficiency);
+        # the API answers 422, as documented.
         excluded.append(positive_data_acceptance)
     return excluded
 
@@ -138,8 +139,9 @@ def _declares_a_metric_twice(case: Case[Any]) -> bool:
 def _has_an_unreal_utc_offset(case: Case[Any]) -> bool:
     body: Any = case.body
     try:
-        times = [datetime.fromisoformat(str(sample["time"])) for sample in body["samples"]]
-    except (KeyError, TypeError, ValueError):
+        stamped = [*body["samples"], *body.get("processes", [])]
+        times = [datetime.fromisoformat(str(item["time"])) for item in stamped]
+    except (AttributeError, KeyError, TypeError, ValueError):
         return False
     return any(abs(t.utcoffset() or timedelta()) > MAX_UTC_OFFSET for t in times)
 
@@ -193,6 +195,33 @@ def test_reading_an_empty_metric_name_gets_422(api: TestClient, node: NodeCreden
     response = api.get(
         f"/v1/nodes/{node.node_id}/metrics",
         params={"metric": "", "start": "2026-12-01T00:00:00Z", "end": "2026-12-02T00:00:00Z"},
+    )
+
+    assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"gpu_pct": False}, id="boolean-gpu-pct"),
+        pytest.param({"rank": "1"}, id="string-rank"),
+        pytest.param({"pid": 2**31}, id="pid-past-the-column"),
+        pytest.param({"name": "py\u0000"}, id="nul-in-name"),
+        pytest.param({"time": "2026-12-01T10:00:00-16:00"}, id="utc-offset-out-of-range"),
+    ],
+)
+def test_process_snapshot_outside_the_documented_schema_gets_422(
+    api: TestClient, node: NodeCredentials, change: dict[str, object]
+) -> None:
+    snapshot = {"time": "2026-12-01T10:00:00Z", "rank": 1, "pid": 42, "name": "py", "cpu_pct": 5.0}
+    response = api.post(
+        "/v1/ingest",
+        json={
+            "batch_id": str(uuid4()),
+            "samples": [{"time": "2026-12-01T10:00:00Z", "metric": "m", "value": 1.0}],
+            "processes": [{**snapshot, **change}],
+        },
+        headers={"Authorization": f"Bearer {node.token}"},
     )
 
     assert response.status_code == 422, response.text

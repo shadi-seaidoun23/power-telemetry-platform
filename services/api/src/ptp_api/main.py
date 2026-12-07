@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from importlib.metadata import version
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -18,14 +19,16 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
-from pydantic import AwareDatetime, ValidationError
+from pydantic import AwareDatetime, BeforeValidator, ValidationError
 
-from ptp_api import logs, nodes, samples
+from ptp_api import attribution, logs, nodes, processes, samples
 from ptp_api.migrations import migrate
 from ptp_api.policies import apply_retention
 from ptp_api.settings import Settings
 from ptp_api.telemetry import ApiMetrics
 from ptp_contracts import (
+    Attribution,
+    EfficiencyRanking,
     Health,
     IngestResult,
     MetricName,
@@ -33,6 +36,7 @@ from ptp_contracts import (
     Node,
     NodeCredentials,
     NodeRegistration,
+    ProcessesAround,
     Readiness,
     Resolution,
     SampleBatch,
@@ -44,6 +48,20 @@ SERVICE_VERSION = version("ptp-api")
 
 # A caller-chosen X-Request-ID is kept if it looks like an ID; otherwise one is made up.
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _seconds_or_iso(value: object) -> object:
+    """Query strings arrive as text; a plain number there means seconds."""
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    return value
+
+
+Duration = Annotated[timedelta, BeforeValidator(_seconds_or_iso)]
+"""A duration given as ISO 8601 (`PT1M`) or a number of seconds (`60`)."""
 
 _bearer = HTTPBearer(auto_error=False, description="The Node's token.")
 
@@ -295,6 +313,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 f"Batch has {len(batch.samples)} Samples; the limit is "
                 f"{settings.ingest_max_samples}."
             )
+        if len(batch.processes) > settings.ingest_max_samples:
+            raise _too_large(
+                f"Batch has {len(batch.processes)} process snapshots; the limit is "
+                f"{settings.ingest_max_samples}."
+            )
         result = await run_in_threadpool(samples.store_batch, conn, node_id, batch)
         ahead_s = (max(s.time for s in batch.samples) - result.committed_at).total_seconds()
         if ahead_s > settings.clock_skew_threshold_s and not result.duplicate:
@@ -329,7 +352,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="One metric of one Node over [start, end)",
         responses={
             404: {"description": "No such Node"},
-            422: {"description": "Invalid parameters, or more points than one response carries"},
+            422: _unprocessable("Invalid parameters, or more points than one response carries"),
         },
     )
     def node_metrics(
@@ -366,6 +389,74 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             points=points,
         )
 
+    def existing_node(conn: Db, node_id: UUID) -> UUID:
+        if not samples.node_exists(conn, node_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No Node with ID {node_id}.")
+        return node_id
+
+    @app.get(
+        "/v1/nodes/{node_id}/processes",
+        response_model=ProcessesAround,
+        tags=["read"],
+        summary="The top processes on one Node in [at - window, at + window]",
+        responses={
+            404: {"description": "No such Node"},
+            422: _unprocessable("Invalid parameters, or `window` out of range"),
+        },
+    )
+    def node_processes(
+        conn: Db,
+        node_id: Annotated[UUID, Depends(existing_node)],
+        at: AwareDatetime,
+        window: Annotated[
+            Duration,
+            Query(description="Half-width of the window: ISO 8601 (`PT1M`) or seconds."),
+        ] = timedelta(minutes=1),
+    ) -> ProcessesAround:
+        if window <= timedelta(0) or window > MAX_PROCESS_WINDOW:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"`window` must be positive and at most {MAX_PROCESS_WINDOW}.",
+            )
+        return processes.around(conn, node_id, at, window)
+
+    @app.get(
+        "/v1/nodes/{node_id}/attribution",
+        response_model=Attribution,
+        tags=["read"],
+        summary="Estimated per-process share of one Node's power over [start, end)",
+        description="Always an estimate (`estimate: true`), never a measurement: no Source"
+        " gives per-process watts. `method` names how it was estimated.",
+        responses={
+            404: {"description": "No such Node"},
+            422: _unprocessable("Invalid parameters, or `end` not after `start`"),
+        },
+    )
+    def node_attribution(
+        conn: Db,
+        node_id: Annotated[UUID, Depends(existing_node)],
+        start: AwareDatetime,
+        end: AwareDatetime,
+    ) -> Attribution:
+        _check_window(start, end)
+        return attribution.attribute(
+            conn, node_id, start, end, settings.attribution_snapshot_max_age_s
+        )
+
+    @app.get(
+        "/v1/efficiency",
+        response_model=EfficiencyRanking,
+        tags=["read"],
+        summary="Workloads across Nodes ranked by estimated energy per CPU-second",
+        description="Built on Attribution, so it is an estimate too (`estimate: true`).",
+        responses={422: _unprocessable("Invalid parameters, or `end` not after `start`")},
+    )
+    def workload_efficiency(
+        conn: Db, start: AwareDatetime, end: AwareDatetime
+    ) -> EfficiencyRanking:
+        _check_window(start, end)
+        return attribution.efficiency(conn, start, end, settings.attribution_snapshot_max_age_s)
+
     default_openapi = app.openapi
 
     def openapi() -> dict[str, Any]:
@@ -382,6 +473,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.openapi = openapi  # type: ignore[method-assign]
     return app
+
+
+MAX_PROCESS_WINDOW = timedelta(hours=6)
+
+
+def _unprocessable(description: str) -> dict[str, Any]:
+    """A 422: FastAPI's own list of errors, or a sentence for a rule checked by hand."""
+    return {
+        "description": description,
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/HTTPValidationError"},
+                        {
+                            "type": "object",
+                            "properties": {"detail": {"type": "string"}},
+                            "required": ["detail"],
+                        },
+                    ]
+                }
+            }
+        },
+    }
+
+
+def _check_window(start: AwareDatetime, end: AwareDatetime) -> None:
+    if end <= start:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`end` must be after `start`."
+        )
 
 
 _COARSER_HINT: dict[Resolution, str] = {
