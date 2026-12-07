@@ -72,8 +72,8 @@ Then write the Incident summary in at most 150 words:
 - **Likely cause:** the process or workload, and why you think so.
 - **Evidence:** the exact numbers and which tool they came from.
 - **Confidence and gaps:** say that per-process power (Attribution) is an estimate, not a \
-measurement; name any data that was missing (for example when anomaly detection is not \
-available, or the Node was stale).
+measurement; say whether the Anomaly is still going on (`end` null); name any data that \
+was missing (for example a metric the Node does not report, or the Node was stale).
 """
 
 
@@ -165,8 +165,9 @@ def build_server(api: FleetApi | str) -> MCPServer:
         ] = None,
         end: End = None,
     ) -> AnomalyReport:
-        """Anomalies the platform's detector found in the window: a metric unusually far
-        from its rolling baseline (z-score) on a Node. Follow up with `get_events_around`."""
+        """Anomalies the platform's detector found overlapping the window: a metric unusually
+        far from its rolling baseline (z-score) on a Node. `end` is null while one is still
+        going on. Follow up with `get_events_around`."""
         start, stop = _window(window, end)
         nodes = await fleet.list_nodes()
         node_id = None if node is None else (await _resolve(fleet, node)).node_id

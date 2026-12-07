@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 import httpx2
 import pytest
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from mcp import Client
 
 from ptp_api.main import create_app
@@ -132,43 +132,3 @@ def register(live_api: str) -> Callable[..., SeededNode]:
         return SeededNode(UUID(creds["node_id"]), name, creds["token"])
 
     return _register
-
-
-def _without_anomalies(app: FastAPI) -> FastAPI:
-    """`app` without its `GET /v1/anomalies`, like an API older than the detector (09)."""
-    app.router.routes[:] = [
-        r for r in app.router.routes if getattr(r, "path", None) != "/v1/anomalies"
-    ]
-    return app
-
-
-@pytest.fixture
-def anomalies_api(
-    api_settings: Settings, pause_policies: Callable[[], None]
-) -> Iterator[tuple[str, list[dict[str, Any]], list[dict[str, str]]]]:
-    """The real API with a stand-in `GET /v1/anomalies`, which serves the Anomalies a test
-    puts in the returned list and records each query it gets (to check what the tools ask).
-    Tests of what the real detector finds use `live_api` and run it instead."""
-    served: list[dict[str, Any]] = []
-    queries: list[dict[str, str]] = []
-    app = _without_anomalies(create_app(api_settings))
-
-    @app.get("/v1/anomalies")
-    def anomalies(request: Request) -> list[dict[str, Any]]:
-        queries.append(dict(request.query_params))
-        node = request.query_params.get("node")
-        return [a for a in served if node is None or a["node_id"] == node]
-
-    with serve(app) as url:
-        pause_policies()
-        yield url, served, queries
-
-
-@pytest.fixture
-def api_without_anomalies(
-    api_settings: Settings, pause_policies: Callable[[], None]
-) -> Iterator[str]:
-    """An API that does not serve `GET /v1/anomalies` (404), as before ticket 09."""
-    with serve(_without_anomalies(create_app(api_settings))) as url:
-        pause_policies()
-        yield url

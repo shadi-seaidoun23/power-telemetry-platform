@@ -9,6 +9,7 @@ import httpx2
 from pydantic import TypeAdapter
 
 from ptp_contracts import (
+    Anomaly,
     Attribution,
     EfficiencyRanking,
     MetricComparison,
@@ -17,7 +18,6 @@ from ptp_contracts import (
     ProcessesAround,
     Resolution,
 )
-from ptp_mcp.anomalies import Anomaly
 
 _nodes = TypeAdapter(list[Node])
 _anomalies = TypeAdapter(list[Anomaly])
@@ -61,18 +61,12 @@ class FleetApi:
 
     async def anomalies(
         self, start: datetime, end: datetime, node_id: UUID | None = None
-    ) -> list[Anomaly] | None:
-        """Anomalies in the window, or None where this API does not serve them (404)."""
+    ) -> list[Anomaly]:
+        """Anomalies overlapping the window, ongoing ones (`end` null) included."""
         params = _window(start, end)
         if node_id is not None:
             params["node"] = str(node_id)
-        try:
-            return _anomalies.validate_python(await self._get("/v1/anomalies", params))
-        except ApiError as e:
-            # Tools resolve the Node first, so a 404 here means the route itself is missing.
-            if e.status == 404:
-                return None
-            raise
+        return _anomalies.validate_python(await self._get("/v1/anomalies", params))
 
     async def processes(self, node_id: UUID, at: datetime, window_s: float) -> ProcessesAround:
         params = {"at": at.isoformat(), "window": str(window_s)}
