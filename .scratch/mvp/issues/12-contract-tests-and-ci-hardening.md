@@ -4,10 +4,51 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Schemathesis runs in CI against the API started with a Testcontainers or Compose database
-- [ ] Any Schemathesis failure found is fixed or documented as a deliberate exception
-- [ ] Coverage gate of 80% on Python services fails CI when missed
-- [ ] CI builds Docker images for each service (no push)
-- [ ] CI badge and coverage badge ready for the README
+- [x] Schemathesis runs in CI against the API started with a Testcontainers or Compose database (verified in `make test` locally; on GitHub pending push)
+- [x] Any Schemathesis failure found is fixed or documented as a deliberate exception
+- [x] Coverage gate of 80% on Python services fails CI when missed (verified locally; on GitHub pending push)
+- [x] CI builds Docker images for each service (no push) (pending push)
+- [x] CI badge and coverage badge ready for the README (coverage badge data appears after the first CI run on `main`)
+
+## Comments
+
+**2026-12-07, implementer (agent):** Done on `ticket/12-contract-tests-ci`.
+
+What changed:
+- `services/api/tests/test_contract.py`: Schemathesis 4 (`schemathesis.pytest.from_fixture`) tests every operation of the running API (uvicorn on a free port, a second app instance, so `pause_policies()` runs first) against its own `/openapi.json`, on the Testcontainers TimescaleDB, with all default checks. Every request carries the bearer token of a Node registered for the module. It runs inside `make test`, so in CI too. The same file pins each bug below with its own example.
+- Coverage: `pytest-cov`, `[tool.coverage]` in the root `pyproject.toml` (sources `ptp_api`, `ptp_contracts`, `ptp_sender`, `ptp_simulator`; branch coverage; `fail_under = 80`). `make test` runs `pytest --cov --cov-report=term-missing --cov-report=xml`. **Total: 92.74%** (93%). Below 100% mostly: the two `__main__` modules (0%, CLI entry points), `ptp_sender/spool.py` 87%, `latency_report.py` 87%.
+- CI (`.github/workflows/ci.yml`): `checks` now also writes the coverage total to the job summary and uploads `coverage.xml`; `dockerfiles` lists every Compose service with a `build` section (context + Dockerfile, from `docker compose config`), and `images` builds each with buildx, `push: false`, GHA layer cache (today: `api`, `web`); `coverage-badge` (push to `main` only, `contents: write`) force-pushes a shields.io endpoint file `coverage.json` to an orphan `badges` branch. Ticket 13's `web` job is kept.
+
+Contract bugs Schemathesis found, fixed:
+1. `POST /v1/ingest` referred to `#/components/schemas/SampleBatch`, which did not exist in the document (the body is parsed by hand, so FastAPI never added it). `create_app` now adds `SampleBatch` and `Sample` to the components.
+2. `POST /v1/ingest` answered 422 for an invalid body without documenting it; 422 is now documented.
+3. `POST /v1/nodes/register` declared the bearer token as required; it is optional (no token registers a new Node). Security is now `[{HTTPBearer: []}, {}]`. It also answered an undocumented 400 for a body that is not UTF-8 (FastAPI); 400 is now documented.
+4. `GET /v1/nodes/{id}/metrics`: `metric` was `Annotated[str, MetricName, Query()]`, which drops the MetricName constraints in both the document and validation (`metric=` was accepted). Now `Annotated[MetricName, Query()]`.
+5. `Sample.time` took a Unix timestamp and `Sample.value` took `true` or `"1.5"` (Pydantic lax mode); both fields are strict now, as the schema says.
+6. A `Sample.time` with a UTC offset past ±15:59 (e.g. `-21:27`) gave 500 (PostgreSQL refuses it). Offsets past ±14:00 now get 422.
+7. A Capability `unit` containing NUL gave 500 (PostgreSQL text). `unit` now refuses control characters (pattern in the schema too).
+
+Deliberate exceptions (excluded per case in `deliberate_exceptions()`, nothing excluded globally):
+- `unsupported_method` for `/v1/nodes/register`: `GET /v1/nodes/register` matches `GET /v1/nodes/{node_id}` and answers 422 ("register" is not a UUID) instead of 405. Both routes behave as documented.
+- `positive_data_acceptance` where the rule cannot be written in OpenAPI: `end <= start` on the metrics read; a metric declared twice in Capabilities (`uniqueItems` compares whole objects); a Sample UTC offset past ±14:00. The API answers a documented 422 in each.
+
+Commands and results:
+- `make test`: ruff, ruff format, mypy --strict clean; 109 passed (includes the 8 Schemathesis operations as subtests); coverage 92.74%, gate reached.
+- Gate fails when missed: `uv run pytest --cov -q services/api/tests/test_healthz.py` → `FAIL Required test coverage of 80.0% not reached. Total coverage: 45.51%`, exit 1.
+- Workflow: `uvx --from actionlint-py actionlint` (1.7.12) with shellcheck (`shellcheck-py`) → no findings. The `dockerfiles` step run locally gives `[{"service":"api","context":".","file":"./deploy/api.Dockerfile"},{"service":"web","context":"web","file":"web/../deploy/web.Dockerfile"}]`.
+- `docker build -f deploy/api.Dockerfile .` built and imported `ptp_api.main`; the image was deleted afterwards. The web image was not built locally (it is ticket 13's; Compose builds it the same way).
+- Not verified: the workflow on GitHub (pending push).
+
+README badges (ticket 14), ready to paste:
+```markdown
+[![CI](https://github.com/shadi-seaidoun23/power-telemetry-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shadi-seaidoun23/power-telemetry-platform/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/shadi-seaidoun23/power-telemetry-platform/badges/coverage.json)](https://github.com/shadi-seaidoun23/power-telemetry-platform/actions/workflows/ci.yml)
+```
+The coverage badge shows once CI has run on `main` (it creates the `badges` branch).
+
+Notes for later tickets:
+- New endpoints are covered by the contract test automatically. If one parses its body by hand (like ingest), add its models to the components the way `create_app` does for `SampleBatch`.
+- Tickets 07/08: `Sample.time`/`value` are now strict; send ISO date-time strings and JSON numbers.
+- A new image: add a `build` section to `deploy/docker-compose.yml`; CI picks it up.

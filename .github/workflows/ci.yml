@@ -35,18 +35,42 @@ jobs:
           name: coverage-xml
           path: coverage.xml
 
+  web:
+    # The dashboard (web/), separate from the Python checks.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: eslint, Vitest, type-check and build
+        run: npm run lint && npm test && npm run build
+
   dockerfiles:
-    # Every `deploy/<service>.Dockerfile` is built from the repo root; a new one is picked up here.
+    # Every Compose service with a `build` section, with its context and Dockerfile, so an
+    # image added to deploy/docker-compose.yml is built here too.
     runs-on: ubuntu-latest
     outputs:
-      services: ${{ steps.find.outputs.services }}
+      images: ${{ steps.find.outputs.images }}
     steps:
       - uses: actions/checkout@v5
       - id: find
         run: |
-          services="$(find deploy -maxdepth 1 -name '*.Dockerfile' -exec basename {} .Dockerfile \; \
-            | sort | jq -Rsc 'split("\n") | map(select(length > 0))')"
-          echo "services=$services" >> "$GITHUB_OUTPUT"
+          images="$(docker compose --env-file .env.example -f deploy/docker-compose.yml config --format json \
+            | jq -c --arg root "$PWD" '[.services | to_entries[] | select(.value.build) |
+                (.value.build.context | ltrimstr($root) | ltrimstr("/") | if . == "" then "." else . end) as $ctx |
+                .value.build.dockerfile as $file |
+                # Compose gives the Dockerfile relative to the context (or absolute).
+                {service: .key, context: $ctx, file: (if $file | startswith("/") then $file else "\($ctx)/\($file)" end)}
+              ]')"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
 
   images:
     needs: dockerfiles
@@ -54,15 +78,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.dockerfiles.outputs.services) }}
+        include: ${{ fromJSON(needs.dockerfiles.outputs.images) }}
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v4
       - name: Build the ${{ matrix.service }} image (not pushed)
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: deploy/${{ matrix.service }}.Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
           push: false
           tags: ptp-${{ matrix.service }}:ci
           cache-from: type=gha,scope=${{ matrix.service }}
