@@ -15,7 +15,7 @@
 
 ## Comments
 
-**2026-12-07, implementer (agent):** All boxes done and verified on `ticket/09-anomaly-detector` (40ac3fb; integration/mvp tip `dc8bf6b`, tickets 10, 12 and 16, merged in at eaaa6e7).
+**2026-12-07, implementer (agent):** All boxes done and verified on `ticket/09-anomaly-detector` (40ac3fb). integration/mvp was merged in twice: `dc8bf6b` (tickets 10, 12, 16) at eaaa6e7, then tip `1d64822` (ticket 04) after it. Each Dockerfile also copies `edge/collector`'s pyproject.
 
 What exists:
 - **Detector** (`services/detector`, package `ptp-detector`, module `ptp_detector`). `run_once(conn, DetectorConfig, now)` reads `samples_1m` (`value_avg`) over `lookback` (default 3 h) up to the last bucket that ended at least `settle` (1 min) ago. Per (Node, metric) series it computes a rolling z-score:
@@ -57,7 +57,7 @@ Not scored: 6 offline faults (and Anomalies during them). ...
 Seed 3 gave: all precision 0.96, recall 1.00, median 28s (power-spike 22s, thermal 51s); 2 false+, on idle and goes-offline.
 
 Verification:
-- `make test`: ruff and format clean, `mypy --strict` clean (84 files), **232 passed**, coverage 93% (detector.py 96%; `score.py`'s container `main` and `__main__` are run by hand, not counted).
+- `make test` after the last merge: ruff and format clean, `mypy --strict` clean (102 files), **267 passed**, coverage 92.8% (232 before ticket 04 came in) (detector.py 96%; `score.py`'s container `main` and `__main__` are run by hand, not counted).
 - New tests:
   - `services/api/tests/test_anomalies.py` (17, through `/v1`): spike → one Anomaly with exact peak/baseline (z = 110 against a 9/11 baseline); version string; a higher threshold passes; a whole-window departure becomes the baseline; a negative peak; std floor; re-runs (also later `now`) give the same single row; ongoing `end: null`, then closed with the same id; a missing minute splits; per metric; overlap vs start-in-window; ongoing overlaps later windows; fleet-wide without `node`; unknown Node `[]`; 422s.
   - `services/api/tests/test_detector_score.py` (1): a real API fleet (2 power-spike Nodes + 1 idle, 70 min) asserts power-spike recall ≥ 0.9 (got 1.00; 6/6).
