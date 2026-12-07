@@ -1,4 +1,5 @@
-// Shapes served by the /v1 API (mirrors packages/contracts; keep in step).
+// Shapes served by the /v1 API (mirrors packages/contracts; keep in step). Checked against
+// the OpenAPI schema by services/api/tests/test_web_types.py.
 
 export type NodeKind = "real" | "simulated";
 
