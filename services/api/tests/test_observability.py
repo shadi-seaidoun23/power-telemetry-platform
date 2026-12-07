@@ -3,7 +3,7 @@
 import io
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -22,10 +22,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def own_api(api_settings: Settings, pause_policies: Callable[[], None]) -> Iterator[TestClient]:
+def own_api(api: TestClient, api_settings: Settings) -> Iterator[TestClient]:
     """An API of its own, so its counters start at zero (same database as `api`)."""
     with TestClient(create_app(api_settings)) as client:
-        pause_policies()  # this app's startup scheduled them again
         yield client
 
 
