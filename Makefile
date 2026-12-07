@@ -118,8 +118,8 @@ demo: up
 	@echo "  Dashboard: $(WEB_URL)    API docs: $(API_URL)/docs"
 	@echo "  In about 1 min node-3's CPU package power spikes to ~110 W for 3 min (node-4"
 	@echo "  overheats and node-5 drops off the network around then too). The detector flags"
-	@echo "  the spike 1-3 min after it starts: a shaded span on node-3's chart and a row under"
-	@echo "  Anomalies."
+	@echo "  the spike about 2 min after it starts: a shaded span on node-3's chart and a row"
+	@echo "  under Anomalies."
 	@echo
 	@echo "Then ask Claude Desktop (setup: README, 'Ask the agent'):"
 	@echo "  1. Why did node-3's power spike just now?"

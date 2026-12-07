@@ -213,13 +213,14 @@ Critical path: 01 → 02 → 03 → 08 → 09 → 10 → 14. After 02, tickets 0
 
 ## 9. Demo script (2 minutes) and GIF plan
 
-**Script**
-1. *(0:00)* `make demo`. The platform and five Simulated nodes start; one real Collector (the laptop) joins. Show the Collector's startup log: Sources found and skipped, with reasons.
-2. *(0:20)* Dashboard: six Nodes, live power charts.
-3. *(0:35)* Stop the API container for 20 s. Collectors spool. Restart it: the gap fills in and the dropped counter stays at 0.
-4. *(0:55)* node-3 plays its `power-spike` scenario; within a minute an Anomaly appears as a shaded span.
-5. *(1:15)* In Claude Desktop: "Why did node-3's power spike just now?" The agent calls `find_anomalies` → `get_events_around` and answers with the workload and an estimated share.
-6. *(1:40)* "Write an incident summary" via the `incident_summary` prompt. Close on the README numbers table.
+**Script** (about 5 minutes live, measured in ticket 14; a 2-minute recording cuts the two waits)
+1. *(0:00)* `make demo COLLECTOR=1`. The platform and five Simulated nodes start; one real Collector (the laptop) joins. It returns after about 30 s; show the Collector's startup log: Sources found and skipped, with reasons.
+2. *(0:30)* Dashboard: six Nodes, live power charts.
+3. *(about 1:30, wait)* node-3 plays its `power-spike` scenario, a minute after `make demo` returned.
+4. *(about 3:30, wait)* About 2 minutes after the spike began (the detector runs once a minute and waits for each minute to close), the Anomaly appears as a shaded span.
+5. *(3:40)* In Claude Desktop: "Why did node-3's power spike just now?" The agent calls `find_anomalies` → `get_events_around` and answers with the workload and an estimated share.
+6. *(4:10)* "Write an incident summary" via the `incident_summary` prompt.
+7. *(4:30)* `make demo-outage`: the API is down for 20 s, the Nodes spool, then deliver; the gap fills in and the dropped counter stays at 0. Close on the README numbers table.
 
 **GIF (≈20 s, for the top of the README):** dashboard with the spike appearing (6 s) → Claude Desktop asking the question and the tool calls expanding (10 s) → the Incident summary (4 s). Record at 1280×720, keep under 5 MB.
 

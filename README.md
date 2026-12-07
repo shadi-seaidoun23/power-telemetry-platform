@@ -124,10 +124,11 @@ make demo-stop            # stop the Nodes and the platform, delete the demo dat
 scenario) 30 minutes of normal history (`deploy/demo_history.py`), because the detector needs
 15 one-minute points of baseline before it can flag anything. Then it starts them live in the
 background for 30 minutes (`DEMO_MINUTES`) and prints the dashboard URL and three questions.
-About a minute later `node-3` plays its `power-spike` (CPU package power to about 110 W for
-3 minutes, workload `blender`), `node-4` overheats and throttles, and `node-5` loses its
-network for 3 minutes and spools. The detector flags the spike 1–3 minutes after it starts:
-a shaded span on node-3's chart and a row in the Anomaly list.
+About a minute after `make demo` returns, `node-3` plays its `power-spike` (CPU package power
+to about 110 W for 3 minutes, workload `blender`), `node-4` overheats and throttles, and
+`node-5` loses its network for 3 minutes and spools. The detector flags the spike about
+2 minutes after it starts (it runs once a minute and waits for each minute to close; measured
+2 min 2 s below): a shaded span on node-3's chart and a row in the Anomaly list.
 
 A verified run (2026-12-07, from a fresh clone, `make demo COLLECTOR=1`): `make demo` returned
 after 30 s, with the platform healthy and 30 min of history played. The Collector logged `Source psutil found`
@@ -142,19 +143,23 @@ minute later. `make demo-stop` left no processes, containers or volumes behind.
 
 ![Dashboard, 15 minute view: an ongoing Anomaly runs to the right edge of the chart](docs/img/dashboard-ongoing-anomaly-15m.png)
 
-The 2-minute script:
+The demo script. Times are wall-clock from typing `make demo`, as measured in the run above;
+it takes about 5 minutes live, so a 2-minute recording cuts the two waits (marked *wait*):
 
-1. *(0:00)* `make demo COLLECTOR=1`. The output lists the Collector's Sources, found and
-   skipped with reasons.
-2. *(0:20)* Dashboard: six Nodes, live power charts.
-3. *(0:35)* `make demo-outage`: the API is down for 20 s, the Nodes spool, then deliver
-   everything; the dropped counter stays at 0 and the chart has no gap.
-4. *(0:55)* node-3's spike appears as an Anomaly.
-5. *(1:15)* In Claude Desktop: "Why did node-3's power spike just now?" The agent calls
+1. *(0:00)* `make demo COLLECTOR=1`. It returns after about 30 s; the output lists the
+   Collector's Sources, found and skipped with reasons.
+2. *(0:30)* Dashboard: six Nodes, live power charts.
+3. *(about 1:30, wait)* node-3's CPU package power jumps from about 10 W to about 110 W, a
+   minute after `make demo` returned.
+4. *(about 3:30, wait)* About 2 minutes after the spike began, the detector flags it: a shaded
+   span on node-3's chart and a row under Anomalies.
+5. *(3:40)* In Claude Desktop: "Why did node-3's power spike just now?" The agent calls
    `find_anomalies`, then `get_events_around`, and answers with the workload and its estimated
    share.
-6. *(1:40)* "Use the incident_summary prompt for node-3 at the start of that spike." Close on
-   the numbers table above.
+6. *(4:10)* "Use the incident_summary prompt for node-3 at the start of that spike."
+7. *(4:30)* `make demo-outage`: the API is down for 20 s, the Nodes spool, then deliver
+   everything; the dropped counter stays at 0 and the chart has no gap (about 50 s in all).
+   Close on the numbers table above.
 
 ### GIF (recording pending)
 
