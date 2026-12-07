@@ -33,6 +33,25 @@ describe("toChartPoints", () => {
     const points = [{ time: "2026-12-07T14:00:00Z", value: 40, min: 31, max: 77, count: 60 }];
     expect(toChartPoints(points)).toEqual([{ t: 1796652000000, value: 40, range: [31, 77] }]);
   });
+  test("a stretch with no Samples breaks the line instead of drawing across it", () => {
+    const raw = [
+      { time: "2026-12-07T14:00:00Z", value: 41.5 },
+      { time: "2026-12-07T14:00:05Z", value: 43 }, // a few late Samples: still one line
+      { time: "2026-12-07T14:05:00Z", value: 40 }, // 5 min silent: a break
+    ];
+    expect(toChartPoints(raw, "raw")).toEqual([
+      { t: 1796652000000, value: 41.5 },
+      { t: 1796652005000, value: 43 },
+      { t: 1796652006000, value: null },
+      { t: 1796652300000, value: 40 },
+    ]);
+    const minutes = [
+      { time: "2026-12-07T14:00:00Z", value: 40, min: 39, max: 41, count: 60 },
+      { time: "2026-12-07T14:01:00Z", value: 40, min: 39, max: 41, count: 60 },
+      { time: "2026-12-07T14:03:00Z", value: 42, min: 41, max: 43, count: 60 }, // 14:02 missing
+    ];
+    expect(toChartPoints(minutes, "1m").map((p) => p.value)).toEqual([40, 40, null, 42]);
+  });
 });
 
 describe("anomalySpans", () => {
