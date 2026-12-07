@@ -39,12 +39,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Healthy means ready (/readyz: the database answers), not merely alive (/healthz), so
+    # services that wait on the API start only once it can serve them.
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')"
       interval: 2s
       timeout: 5s
       retries: 30

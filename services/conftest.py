@@ -55,7 +55,7 @@ def api(api_settings: Settings) -> Iterator[TestClient]:
 
 @pytest.fixture
 def pause_policies(api_settings: Settings) -> Callable[[], None]:
-    """Unschedules policy jobs again, e.g. after a test restarts the API."""
+    """Unschedules policy jobs again, after a test starts the API with other retention."""
     return lambda: _pause_policies(api_settings)
 
 
