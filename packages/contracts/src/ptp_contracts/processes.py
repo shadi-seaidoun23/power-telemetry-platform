@@ -1,9 +1,19 @@
 """Process snapshots sent alongside Samples, and the Attribution estimates built on them."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+
+from ptp_contracts.times import CollectorTime
+
+
+def _integral_float_to_int(value: object) -> object:
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+JsonInt = Annotated[int, BeforeValidator(_integral_float_to_int), Field(strict=True)]
+"""A JSON integer as JSON Schema means it (`5` or `5.0`), but not `true` or `"5"`."""
 
 
 class ProcessSnapshot(BaseModel):
@@ -14,19 +24,28 @@ class ProcessSnapshot(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    time: AwareDatetime = Field(description="When the Collector took the snapshot.")
-    rank: int = Field(ge=1, description="1 = the busiest process at that instant.")
-    pid: int = Field(ge=0)
-    name: str = Field(min_length=1, max_length=256, description="Process name, e.g. `python3`.")
+    time: CollectorTime = Field(description="When the Collector took the snapshot.")
+    # Bounds are the columns' (smallint, integer).
+    rank: JsonInt = Field(ge=1, le=32_767, description="1 = the busiest process at that instant.")
+    pid: JsonInt = Field(ge=0, le=2_147_483_647)
+    # PostgreSQL text cannot hold NUL.
+    name: str = Field(
+        min_length=1,
+        max_length=256,
+        pattern=r"^[^\x00]+$",
+        description="Process name, e.g. `python3`.",
+    )
     cpu_pct: float = Field(
         ge=0,
         allow_inf_nan=False,
+        strict=True,
         description="CPU use in percent of one core (psutil semantics), so it can exceed 100.",
     )
     gpu_pct: float | None = Field(
         default=None,
         ge=0,
         allow_inf_nan=False,
+        strict=True,
         description="GPU use in percent, or null where the Node has no per-process GPU data.",
     )
 

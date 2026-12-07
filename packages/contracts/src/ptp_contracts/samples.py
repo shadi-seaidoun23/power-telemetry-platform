@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ptp_contracts.processes import ProcessSnapshot
+from ptp_contracts.times import CollectorTime
 
 MetricName = Annotated[
     str,
@@ -24,9 +25,10 @@ class Sample(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    time: AwareDatetime = Field(description="When the Collector took the Sample (with timezone).")
+    time: CollectorTime = Field(description="When the Collector took the Sample (with timezone).")
     metric: MetricName
-    value: float = Field(allow_inf_nan=False)
+    # Strict: a JSON number only; lax mode would take `true` or `"1.5"`.
+    value: float = Field(allow_inf_nan=False, strict=True)
 
 
 class SampleBatch(BaseModel):
@@ -89,4 +91,29 @@ class MetricSeries(BaseModel):
     points: list[SeriesPoint] | list[RollupPoint] = Field(
         description="Oldest first. Raw Samples, or for `1m`/`1h` the buckets that start"
         " in [start, end)."
+    )
+
+
+class NodeMetricStats(BaseModel):
+    """One Node's raw Samples of a metric over a window, summarised."""
+
+    node_id: UUID
+    name: str
+    avg: float
+    p95: float = Field(description="95th percentile (continuous) of the raw Samples.")
+    min: float
+    max: float
+    sample_count: int
+
+
+class MetricComparison(BaseModel):
+    """Response of `GET /v1/compare`: one metric across Nodes over [start, end)."""
+
+    metric: str
+    unit: str | None = Field(description="Unit from the metric catalog, when known.")
+    start: AwareDatetime
+    end: AwareDatetime
+    nodes: list[NodeMetricStats] = Field(
+        description="Highest `avg` first. Nodes with no Samples of the metric in the window are"
+        " left out."
     )

@@ -3,18 +3,33 @@ name = "power-telemetry-platform"
 version = "0.1.0"
 description = "Power & Telemetry Monitoring Platform (uv workspace root)"
 requires-python = ">=3.12"
-dependencies = ["ptp-api", "ptp-contracts", "ptp-detector", "ptp-sender", "ptp-simulator"]
+dependencies = [
+    "ptp-api",
+    "ptp-contracts",
+    "ptp-detector",
+    "ptp-mcp-server",
+    "ptp-sender",
+    "ptp-simulator",
+]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["services/api", "services/detector", "packages/contracts", "edge/sender", "edge/simulator"]
+members = [
+    "services/api",
+    "services/detector",
+    "services/mcp_server",
+    "packages/contracts",
+    "edge/sender",
+    "edge/simulator",
+]
 
 [tool.uv.sources]
 ptp-api = { workspace = true }
 ptp-contracts = { workspace = true }
 ptp-detector = { workspace = true }
+ptp-mcp-server = { workspace = true }
 ptp-sender = { workspace = true }
 ptp-simulator = { workspace = true }
 
@@ -25,7 +40,9 @@ dev = [
     "mypy>=1.13",
     "psycopg[binary]>=3.2",
     "pytest>=8.3",
+    "pytest-cov>=6",
     "ruff>=0.8",
+    "schemathesis>=4",
     "testcontainers[postgres]>=4.15,<5",
 ]
 
@@ -38,13 +55,30 @@ extend-exclude = [".scratch", "docs"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ptp_api", "ptp_contracts", "ptp_detector", "ptp_sender", "ptp_simulator"]
+known-first-party = [
+    "ptp_api",
+    "ptp_contracts",
+    "ptp_detector",
+    "ptp_mcp",
+    "ptp_sender",
+    "ptp_simulator",
+]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
 files = ["services", "packages", "edge"]
+# Two `conftest.py` (services/ and services/mcp_server/tests/) need distinct module names.
+explicit_package_bases = true
+mypy_path = [
+    "services/api/src",
+    "services/detector/src",
+    "services/mcp_server/src",
+    "packages/contracts/src",
+    "edge/sender/src",
+    "edge/simulator/src",
+]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*"]
@@ -54,3 +88,14 @@ ignore_missing_imports = true
 testpaths = ["services", "packages", "edge"]
 addopts = "-ra --import-mode=importlib"
 markers = ["integration: needs Docker (Testcontainers)"]
+
+# `make test` runs pytest with `--cov`; CI fails when total coverage drops under 80%.
+[tool.coverage.run]
+source = ["ptp_api", "ptp_contracts", "ptp_detector", "ptp_mcp", "ptp_sender", "ptp_simulator"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "if __name__ == .__main__.:"]

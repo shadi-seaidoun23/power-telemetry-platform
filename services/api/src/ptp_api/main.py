@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from importlib.metadata import version
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 import psycopg
@@ -32,6 +32,7 @@ from ptp_contracts import (
     EfficiencyRanking,
     Health,
     IngestResult,
+    MetricComparison,
     MetricName,
     MetricSeries,
     Node,
@@ -196,8 +197,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_code=status.HTTP_201_CREATED,
         tags=["nodes"],
         summary="Register a Node with its Capabilities, or re-register it with its token",
+        # The token is optional: without one a new Node is registered.
+        openapi_extra={"security": [{"HTTPBearer": []}, {}]},
         responses={
             200: {"description": "Re-registered: the Node's Capabilities were replaced"},
+            400: {"description": "Body could not be decoded (not UTF-8)"},
             401: {"description": "The token given belongs to no Node"},
             409: {"description": "Name taken by another Node, or a unit differs from the catalog"},
         },
@@ -275,6 +279,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={
             401: {"description": "Missing or unknown Node token"},
             413: {"description": "Batch larger than the configured limits"},
+            422: {
+                "description": "Body is not a valid SampleBatch",
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
+                    }
+                },
+            },
         },
     )
     async def ingest(
@@ -342,13 +354,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="One metric of one Node over [start, end)",
         responses={
             404: {"description": "No such Node"},
-            422: {"description": "Invalid parameters, or more points than one response carries"},
+            422: _unprocessable("Invalid parameters, or more points than one response carries"),
         },
     )
     def node_metrics(
         conn: Db,
         node_id: UUID,
-        metric: Annotated[str, MetricName, Query()],
+        metric: Annotated[MetricName, Query()],
         start: AwareDatetime,
         end: AwareDatetime,
         resolution: Resolution = "raw",
@@ -379,6 +391,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             points=points,
         )
 
+    @app.get(
+        "/v1/compare",
+        response_model=MetricComparison,
+        tags=["read"],
+        summary="One metric across Nodes over [start, end), ranked by average",
+        description="Computed from raw Samples, so `p95` is exact. Nodes with no Samples of the"
+        " metric in the window are left out.",
+        responses={422: _unprocessable("Invalid parameters, or `end` not after `start`")},
+    )
+    def compare_nodes(
+        conn: Db,
+        metric: Annotated[str, MetricName, Query()],
+        start: AwareDatetime,
+        end: AwareDatetime,
+    ) -> MetricComparison:
+        _check_window(start, end)
+        unit, stats = samples.compare(conn, metric, start, end)
+        return MetricComparison(metric=metric, unit=unit, start=start, end=end, nodes=stats)
+
     def existing_node(conn: Db, node_id: UUID) -> UUID:
         if not samples.node_exists(conn, node_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No Node with ID {node_id}.")
@@ -389,7 +420,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response_model=ProcessesAround,
         tags=["read"],
         summary="The top processes on one Node in [at - window, at + window]",
-        responses={404: {"description": "No such Node"}},
+        responses={
+            404: {"description": "No such Node"},
+            422: _unprocessable("Invalid parameters, or `window` out of range"),
+        },
     )
     def node_processes(
         conn: Db,
@@ -414,7 +448,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Estimated per-process share of one Node's power over [start, end)",
         description="Always an estimate (`estimate: true`), never a measurement: no Source"
         " gives per-process watts. `method` names how it was estimated.",
-        responses={404: {"description": "No such Node"}},
+        responses={
+            404: {"description": "No such Node"},
+            422: _unprocessable("Invalid parameters, or `end` not after `start`"),
+        },
     )
     def node_attribution(
         conn: Db,
@@ -433,6 +470,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tags=["read"],
         summary="Workloads across Nodes ranked by estimated energy per CPU-second",
         description="Built on Attribution, so it is an estimate too (`estimate: true`).",
+        responses={422: _unprocessable("Invalid parameters, or `end` not after `start`")},
     )
     def workload_efficiency(
         conn: Db, start: AwareDatetime, end: AwareDatetime
@@ -448,6 +486,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="An Anomaly overlaps the window when it starts before `end` and ends after"
         " `start`; one still going on (`end: null`) overlaps every window after its start."
         " Oldest start first. A `node` the platform does not know has no Anomalies.",
+        responses={422: _unprocessable("Invalid parameters, or `end` not after `start`")},
     )
     def list_anomalies(
         conn: Db,
@@ -458,10 +497,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _check_window(start, end)
         return anomalies.overlapping(conn, start, end, node)
 
+    default_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        # `/v1/ingest` parses its body itself, so FastAPI does not add the body's models to
+        # the components its request body refers to; they are added here.
+        if app.openapi_schema is not None:
+            return app.openapi_schema
+        schema = default_openapi()  # cached on the app, so this runs once
+        body = SampleBatch.model_json_schema(ref_template="#/components/schemas/{model}")
+        components = schema["components"]["schemas"]
+        components.update(body.pop("$defs", {}))
+        components["SampleBatch"] = body
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
     return app
 
 
 MAX_PROCESS_WINDOW = timedelta(hours=6)
+
+
+def _unprocessable(description: str) -> dict[str, Any]:
+    """A 422: FastAPI's own list of errors, or a sentence for a rule checked by hand."""
+    return {
+        "description": description,
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/HTTPValidationError"},
+                        {
+                            "type": "object",
+                            "properties": {"detail": {"type": "string"}},
+                            "required": ["detail"],
+                        },
+                    ]
+                }
+            }
+        },
+    }
 
 
 def _check_window(start: AwareDatetime, end: AwareDatetime) -> None:

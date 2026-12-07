@@ -2,14 +2,17 @@
 
 Items raised by implementers that belong to no ticket yet. Triage before the code review.
 
-- `ingest_batches` (idempotency table) has no retention; it grows forever. Likely fix: drop rows older than the raw-Sample retention. (Raised by ticket 06.)
+- `ingest_batches` (idempotency table) has no retention; it grows forever. Likely fix: drop rows older than the raw-Sample retention. (Raised by ticket 06.) DONE in ticket 16: hourly job drops a batch once raw retention has dropped all its data (migration 0016).
 - Flaky test: `test_rollups.py::test_each_resolution_keeps_samples_for_its_configured_retention` failed once after the 05 merge (1h resolution returned ['4d','6d'], expected ['4d','6d','40d']), then passed 3/3. FIXED in 7a67090 (merge of fix/flaky-retention-test, 40b69ae): cause was the API re-adding every retention policy on each start, which rescheduled the jobs to run mid-test; `apply_retention` now leaves a policy alone when its period matches config (covers process_snapshots too). (Raised by the 05 merger.)
 - 401 from ingest (revoked token): DECIDED by owner 2026-12-06: stop sending, log an error, keep batches spooled. Ticket 15. (Raised by ticket 05.)
 - Sender drop counters reset on restart: DECIDED by owner 2026-12-06: keep as is (process-lifetime counters; metrics history keeps totals). No work. (Raised by ticket 05.)
 - Clock-skew threshold (60 s) and latency histogram buckets are guesses; revisit with real numbers in ticket 14. (Raised by ticket 11.)
-- Compose healthcheck could use `/readyz` instead of `/healthz`. (Raised by ticket 11.)
+- Compose healthcheck could use `/readyz` instead of `/healthz`. (Raised by ticket 11.) DONE in ticket 16.
 - A Node that loses its credentials file cannot re-register under the same name (409). (Raised by ticket 03.)
 - Ingest does not check Samples against the Node's declared Capabilities. (Raised by ticket 03.)
 - Simulator exit log does not mention the stopped-on-401 state. (Raised by ticket 15.)
 - Attribution: only the top 5 processes per snapshot are counted, so idle power is spread over them; `energy_j` assumes evenly spaced power Samples; `/efficiency` runs one Attribution per Node. Fine for the MVP, but document it in the README. (Raised by ticket 07.)
 - Simulated fleet runs in one thread, so a hung API stalls every Simulated node. Matters for the M2 load test. (Raised by ticket 08.)
+- `describe_node` cannot report unavailable Sources with a reason: the Capabilities contract carries only available metrics. The Collector (ticket 04, not built) should report skipped Sources too. (Raised by ticket 10.)
+- `GET /v1/compare` (added by ticket 10) scans raw Samples over the whole window; use rollups for long windows. (Raised by ticket 10.)
+- Ticket 04 (real Collector with hardware detection) is still not built. It is owner-written (🧑) and blocks nothing, but the demo needs it for the Mac/Linux real Node.

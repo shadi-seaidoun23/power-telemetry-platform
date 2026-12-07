@@ -27,7 +27,8 @@ class MetricCapability(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: MetricName
-    unit: str = Field(min_length=1, max_length=32, examples=["W"])
+    # No control characters: PostgreSQL text cannot hold NUL.
+    unit: str = Field(min_length=1, max_length=32, pattern=r"^[^\x00-\x1f\x7f]+$", examples=["W"])
     source: SourceName
 
 

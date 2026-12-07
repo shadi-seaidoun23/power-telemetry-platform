@@ -12,6 +12,7 @@ COPY packages/contracts/pyproject.toml packages/contracts/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY edge/sender/pyproject.toml edge/sender/pyproject.toml
 COPY edge/simulator/pyproject.toml edge/simulator/pyproject.toml
+COPY services/mcp_server/pyproject.toml services/mcp_server/pyproject.toml
 RUN uv sync --frozen --no-dev --no-install-workspace --package ptp-detector
 
 COPY services/detector services/detector
