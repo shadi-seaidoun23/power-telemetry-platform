@@ -13,3 +13,6 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - Simulator exit log does not mention the stopped-on-401 state. (Raised by ticket 15.)
 - Attribution: only the top 5 processes per snapshot are counted, so idle power is spread over them; `energy_j` assumes evenly spaced power Samples; `/efficiency` runs one Attribution per Node. Fine for the MVP, but document it in the README. (Raised by ticket 07.)
 - Simulated fleet runs in one thread, so a hung API stalls every Simulated node. Matters for the M2 load test. (Raised by ticket 08.)
+- `describe_node` cannot report unavailable Sources with a reason: the Capabilities contract carries only available metrics. The Collector (ticket 04, not built) should report skipped Sources too. (Raised by ticket 10.)
+- `GET /v1/compare` (added by ticket 10) scans raw Samples over the whole window; use rollups for long windows. (Raised by ticket 10.)
+- Ticket 04 (real Collector with hardware detection) is still not built. It is owner-written (🧑) and blocks nothing, but the demo needs it for the Mac/Linux real Node.
