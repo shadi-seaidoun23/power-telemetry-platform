@@ -55,7 +55,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--duration", type=float, help="Seconds to run (default: until Ctrl-C).")
     parser.add_argument(
-        "--interval", type=float, default=1.0, help="Seconds between readings (default 1)."
+        "--interval",
+        type=float,
+        default=1.0,
+        help="Seconds between reads of every Source (default 1).",
     )
     sending = parser.add_argument_group("sender (defaults from $PTP_BATCH_*, $PTP_SPOOL_*)")
     sending.add_argument("--batch-max-samples", type=int, help="Send at this many Samples.")

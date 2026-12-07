@@ -8,14 +8,14 @@ Capabilities, `collect` runs the read loop, and `start` does both after register
 
 from ptp_collector.collector import Detection, collect, detect
 from ptp_collector.runner import DEFAULT_SYS_ROOT, known_sources, start
-from ptp_collector.source import Probe, Reading, Source
+from ptp_collector.source import Probe, Source, SourceRead
 
 __all__ = [
     "DEFAULT_SYS_ROOT",
     "Detection",
     "Probe",
-    "Reading",
     "Source",
+    "SourceRead",
     "collect",
     "detect",
     "known_sources",

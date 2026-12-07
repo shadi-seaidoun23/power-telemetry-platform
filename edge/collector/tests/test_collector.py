@@ -11,7 +11,7 @@ from ptp_collector.fake_sysfs import FakeClock, FakeSys
 from ptp_collector.hwmon import AmdGpuSource, CpuTempSource
 from ptp_collector.nvml import NvmlSource
 from ptp_collector.powercap import PowercapSource
-from ptp_collector.source import Probe, Reading
+from ptp_collector.source import Probe, SourceRead
 from ptp_contracts import MetricCapability, SampleBatch, UnavailableSource
 from ptp_sender import BatchingSender
 
@@ -61,7 +61,7 @@ class BrokenProbe:
     def probe(self) -> Probe:
         raise OSError("Input/output error")
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         raise AssertionError("never read: its probe failed")
 
 
@@ -88,7 +88,7 @@ class OneGpuMetric:
             self.name, [MetricCapability(name="gpu.0.power_w", unit="W", source=self.name)]
         )
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         raise AssertionError("never read: skipped")
 
 

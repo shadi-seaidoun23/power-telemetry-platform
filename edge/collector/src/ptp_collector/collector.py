@@ -99,7 +99,7 @@ def collect(
             now = wall()
             for source in sources:
                 try:
-                    reading = source.read(now)
+                    result = source.read(now)
                 except Exception as exc:
                     if source.name not in failing:
                         failing.add(source.name)
@@ -110,7 +110,7 @@ def collect(
                 if source.name in failing:
                     failing.discard(source.name)
                     log.info("Source %s reads again", source.name)
-                sender.add(reading.samples, reading.processes)
+                sender.add(result.samples, result.processes)
             taken += 1
             next_tick += interval_s
             sleep(max(0.0, next_tick - clock()))

@@ -7,7 +7,7 @@ sysfs ABI: temperatures in millidegrees Celsius, power in microwatts, clocks in 
 from datetime import datetime
 from pathlib import Path
 
-from ptp_collector.source import Probe, Reading
+from ptp_collector.source import Probe, SourceRead
 from ptp_contracts import MetricCapability, Sample
 
 
@@ -73,11 +73,11 @@ class CpuTempSource:
             self.name, [MetricCapability(name="cpu.temp_c", unit="°C", source=self.name)]
         )
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         temps = [t for t in (_read_int(p) for p in self._inputs) if t is not None]
         if not temps:
-            return Reading()
-        return Reading([Sample(time=time, metric="cpu.temp_c", value=max(temps) / 1000)])
+            return SourceRead()
+        return SourceRead([Sample(time=time, metric="cpu.temp_c", value=max(temps) / 1000)])
 
 
 # (metric suffix, unit, file relative to the hwmon folder, divisor to the unit)
@@ -125,10 +125,10 @@ class AmdGpuSource:
             ],
         )
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         samples = []
         for metric, path, divisor in self._files:
             raw = _read_int(path)
             if raw is not None:
                 samples.append(Sample(time=time, metric=metric, value=raw / divisor))
-        return Reading(samples)
+        return SourceRead(samples)

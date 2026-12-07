@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from ptp_collector.source import Probe, Reading
+from ptp_collector.source import Probe, SourceRead
 from ptp_contracts import MetricCapability, Sample
 
 # (metric suffix, unit, query of one GPU handle, giving the value in that unit)
@@ -75,7 +75,7 @@ class NvmlSource:
             [MetricCapability(name=m, unit=u, source=self.name) for m, u in units.items()],
         )
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         samples = []
         for metric, gpu, query in self._queries:
             try:
@@ -83,4 +83,4 @@ class NvmlSource:
             except self._nvml.NVMLError:
                 continue
             samples.append(Sample(time=time, metric=metric, value=value))
-        return Reading(samples)
+        return SourceRead(samples)

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from ptp_collector.source import Probe, Reading
+from ptp_collector.source import Probe, SourceRead
 from ptp_contracts import MetricCapability, Sample
 
 METRIC = "cpu.package.power_w"
@@ -55,21 +55,21 @@ class PowercapSource:
         self._counters = counters
         return Probe.found(self.name, [MetricCapability(name=METRIC, unit="W", source=self.name)])
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         now = self._clock()
         energies = [int(c.read_text()) for c, _ in self._counters]
         last, self._last = self._last, (now, energies)
         if last is None:
-            return Reading()
+            return SourceRead()
         elapsed = now - last[0]
         used = [
             _used(before, after, max_range)
             for (_, max_range), before, after in zip(self._counters, last[1], energies, strict=True)
         ]
         if elapsed <= 0 or any(u is None for u in used):
-            return Reading()
+            return SourceRead()
         used_uj = sum(u for u in used if u is not None)
-        return Reading([Sample(time=time, metric=METRIC, value=used_uj / 1e6 / elapsed)])
+        return SourceRead([Sample(time=time, metric=METRIC, value=used_uj / 1e6 / elapsed)])
 
 
 def _used(before: int, after: int, max_range: int) -> int | None:

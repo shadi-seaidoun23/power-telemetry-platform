@@ -28,20 +28,20 @@ def test_cpu_and_memory_use_are_reported_in_percent() -> None:
     source = PsutilSource()
 
     probe = source.probe()
-    reading = source.read(T0)
+    result = source.read(T0)
 
     declared = {m.name: (m.unit, m.source) for m in probe.metrics}
     assert declared["cpu.util_pct"] == ("%", "psutil")
     assert declared["mem.used_pct"] == ("%", "psutil")
     assert declared.get("cpu.freq_mhz", ("MHz", "psutil")) == ("MHz", "psutil")
-    values = {s.metric: s.value for s in reading.samples}
+    values = {s.metric: s.value for s in result.samples}
     assert set(values) == set(declared)
     assert 0 <= values["cpu.util_pct"] <= 100
     assert 0 < values["mem.used_pct"] < 100
-    assert all(s.time == T0 for s in reading.samples)
+    assert all(s.time == T0 for s in result.samples)
 
 
-def test_the_top_five_processes_by_cpu_come_with_each_reading(busy_process: int) -> None:
+def test_the_top_five_processes_by_cpu_come_with_each_read(busy_process: int) -> None:
     source = PsutilSource()
     source.probe()
     time.sleep(1.0)

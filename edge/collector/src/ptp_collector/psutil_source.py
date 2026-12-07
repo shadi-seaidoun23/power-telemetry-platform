@@ -9,7 +9,7 @@ from datetime import datetime
 
 import psutil
 
-from ptp_collector.source import Probe, Reading
+from ptp_collector.source import Probe, SourceRead
 from ptp_contracts import MetricCapability, ProcessSnapshot, Sample
 
 TOP_PROCESSES = 5
@@ -34,7 +34,7 @@ class PsutilSource:
             metrics.append(MetricCapability(name="cpu.freq_mhz", unit="MHz", source=self.name))
         return Probe.found(self.name, metrics)
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         samples = [
             Sample(time=time, metric="cpu.util_pct", value=psutil.cpu_percent(None)),
             Sample(time=time, metric="mem.used_pct", value=psutil.virtual_memory().percent),
@@ -46,7 +46,7 @@ class PsutilSource:
             ProcessSnapshot(time=time, rank=rank, pid=pid, name=name, cpu_pct=cpu)
             for rank, (cpu, pid, name) in enumerate(self._busiest(), start=1)
         ]
-        return Reading(samples, processes)
+        return SourceRead(samples, processes)
 
     def _busiest(self) -> list[tuple[float, int, str]]:
         """The top processes by CPU use since the last call (psutil keeps each process's

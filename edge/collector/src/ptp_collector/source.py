@@ -38,7 +38,7 @@ class Probe:
 
 
 @dataclass(frozen=True)
-class Reading:
+class SourceRead:
     """A Source's Samples at one instant, and the top processes for a Source that has them."""
 
     samples: list[Sample] = field(default_factory=list)
@@ -53,7 +53,7 @@ class Source(Protocol):
         """Look for the Source on this machine; called once, before any `read`."""
         ...
 
-    def read(self, time: datetime) -> Reading:
+    def read(self, time: datetime) -> SourceRead:
         """The metrics found by `probe`, stamped `time`. A metric that cannot be read this
         time is left out (never sent as a made-up value)."""
         ...
