@@ -298,17 +298,6 @@ async def test_get_power_efficiency_ranks_workloads_as_a_labelled_estimate(
     ] == [("mcp-render", 200.0, 2.0, 100.0), ("mcp-build", 40.0, 2.0, 20.0)]
 
 
-async def test_find_anomalies_says_detection_is_not_available_where_the_api_lacks_it(
-    api_without_anomalies: str,
-) -> None:
-    async with Client(build_server(api_without_anomalies)) as mcp:
-        found = await call(mcp, "find_anomalies", window="1h", end=T0.isoformat())
-
-    assert found["available"] is False
-    assert found["anomalies"] == []
-    assert "not available" in found["note"]
-
-
 async def test_find_anomalies_lists_what_the_detector_found(
     mcp: Client, register: Callable[..., Any], live_api: str, api_settings: Settings
 ) -> None:
@@ -327,54 +316,75 @@ async def test_find_anomalies_lists_what_the_detector_found(
 
     found = await call(mcp, "find_anomalies", window="1h", node=node.name, end=end.isoformat())
 
-    assert found["available"] is True
     assert [
         (a["node"], a["metric"], a["start"], a["end"], a["peak_value"]) for a in found["anomalies"]
     ] == [(node.name, "cpu.package.power_w", "2026-10-07T03:30:00Z", "2026-10-07T03:33:00Z", 120.0)]
 
 
-async def test_find_anomalies_lists_them_with_node_names(
-    anomalies_api: tuple[str, list[dict[str, Any]], list[dict[str, str]]],
-    register: Callable[..., Any],
+def spike_then_detect(
+    api_settings: Settings, live_api: str, nodes: list[Any], t: datetime, power: list[float]
+) -> datetime:
+    """Ingests one power Sample a minute on each Node, then runs the real detector (09) once
+    a minute after the last; returns the end of the last minute."""
+    for node in nodes:
+        node.ingest(
+            live_api,
+            [(t + timedelta(minutes=i), "cpu.package.power_w", v) for i, v in enumerate(power)],
+        )
+    end = t + timedelta(minutes=len(power))
+    with psycopg.connect(api_settings.database_url, autocommit=True) as conn:
+        conn.execute("CALL refresh_continuous_aggregate('samples_1m', %s, %s)", (t, end))
+        run_once(conn, DetectorConfig(window=20, min_points=10), now=end + timedelta(minutes=1))
+    return end
+
+
+# 30 minutes at 9/11 W, then a spike still going on at the last minute examined.
+ONGOING = [9.0 + 2 * (i % 2) for i in range(30)] + [100.0, 120.0, 100.0]
+
+
+async def test_find_anomalies_shows_an_ongoing_anomaly_with_a_null_end(
+    mcp: Client, register: Callable[..., Any], live_api: str, api_settings: Settings
 ) -> None:
-    url, served, queries = anomalies_api
-    node = register()
-    served.append(
-        {
-            "id": 7,
-            "node_id": str(node.node_id),
-            "metric": "cpu.package.power_w",
-            "start": "2026-11-30T09:40:00Z",
-            "end": None,
-            "peak_z": 6.2,
-            "peak_value": 118.0,
-            "baseline_mean": 40.0,
-            "baseline_std": 12.5,
-            "detector_version": "zscore-1",
-        }
-    )
+    t = datetime(2026, 10, 8, 3, tzinfo=UTC)
+    node, other = register(), register()
+    end = spike_then_detect(api_settings, live_api, [node, other], t, ONGOING)
 
-    async with Client(build_server(url)) as mcp:
-        found = await call(mcp, "find_anomalies", window="1h", node=node.name, end=T0.isoformat())
+    found = await call(mcp, "find_anomalies", window="1h", node=node.name, end=end.isoformat())
 
-    assert queries == [
-        {
-            "start": "2026-11-30T09:00:00+00:00",
-            "end": "2026-11-30T10:00:00+00:00",
-            "node": str(node.node_id),
-        }
-    ]
-    assert found["available"] is True
-    assert found["anomalies"] == [
-        {
-            "node_id": str(node.node_id),
-            "node": node.name,
-            "metric": "cpu.package.power_w",
-            "start": "2026-11-30T09:40:00Z",
-            "end": None,
-            "peak_z": 6.2,
-            "peak_value": 118.0,
-        }
+    assert found == {
+        "start": "2026-10-08T02:33:00Z",
+        "end": "2026-10-08T03:33:00Z",
+        "anomalies": [
+            {
+                "node_id": str(node.node_id),
+                "node": node.name,
+                "metric": "cpu.package.power_w",
+                "start": "2026-10-08T03:30:00Z",
+                "end": None,
+                "peak_z": found["anomalies"][0]["peak_z"],
+                "peak_value": 120.0,
+            }
+        ],
+    }
+    assert found["anomalies"][0]["peak_z"] > 4
+
+
+async def test_find_anomalies_across_the_fleet_names_each_node(
+    mcp: Client, register: Callable[..., Any], live_api: str, api_settings: Settings
+) -> None:
+    t = datetime(2026, 10, 9, 3, tzinfo=UTC)
+    first, second = register(), register()
+    end = spike_then_detect(api_settings, live_api, [first, second], t, ONGOING)
+
+    found = await call(mcp, "find_anomalies", window="1h", end=end.isoformat())
+
+    # Other tests' ongoing Anomalies overlap this window too (they never end), so keep ours.
+    ours = {first.name, second.name}
+    assert sorted(
+        (a["node"], a["start"], a["end"]) for a in found["anomalies"] if a["node"] in ours
+    ) == [
+        (first.name, "2026-10-09T03:30:00Z", None),
+        (second.name, "2026-10-09T03:30:00Z", None),
     ]
 
 
@@ -403,8 +413,8 @@ async def test_get_events_around_brings_processes_attribution_and_anomalies_toge
         "2026-10-06T03:00:00Z",
         "2026-10-06T03:00:10Z",
     )
-    # Steady power: the detector (ticket 09) is there, and finds nothing.
-    assert (events["anomalies"]["available"], events["anomalies"]["anomalies"]) == (True, [])
+    # Steady power: the detector finds nothing.
+    assert events["anomalies"]["anomalies"] == []
     top = events["processes"]["top"]
     assert [(p["name"], p["cpu_pct_avg"], p["seen"]) for p in top] == [
         ("stress-ng", 300.0, 10),
@@ -420,37 +430,27 @@ async def test_get_events_around_brings_processes_attribution_and_anomalies_toge
     ] == [("stress-ng", 0.75, 30.0, 300.0, 30.0), ("bash", 0.25, 10.0, 100.0, 10.0)]
 
 
-async def test_get_events_around_includes_the_nodes_anomalies_in_the_window(
-    anomalies_api: tuple[str, list[dict[str, Any]], list[dict[str, str]]],
-    register: Callable[..., Any],
+async def test_get_events_around_includes_an_ongoing_anomaly_that_began_before_the_window(
+    mcp: Client, register: Callable[..., Any], live_api: str, api_settings: Settings
 ) -> None:
-    url, served, queries = anomalies_api
+    t = datetime(2026, 10, 10, 3, tzinfo=UTC)
     node = register()
-    served.append(
-        {
-            "id": "a1",
-            "node_id": str(node.node_id),
-            "metric": "cpu.temp_c",
-            "start": "2026-11-30T09:58:00Z",
-            "end": "2026-11-30T10:01:00Z",
-            "peak_z": 4.1,
-            "peak_value": 92.0,
-        }
+    end = spike_then_detect(api_settings, live_api, [node], t, ONGOING)
+
+    # The window [03:32, 03:34) starts after the Anomaly (03:30, still going on) did.
+    events = await call(
+        mcp,
+        "get_events_around",
+        node=node.name,
+        timestamp=end.isoformat(),
+        window="1m",
     )
 
-    async with Client(build_server(url)) as mcp:
-        events = await call(mcp, "get_events_around", node=node.name, timestamp=T0.isoformat())
-
-    assert queries == [
-        {
-            "start": "2026-11-30T09:55:00+00:00",
-            "end": "2026-11-30T10:05:00+00:00",
-            "node": str(node.node_id),
-        }
-    ]
-    assert [(a["metric"], a["peak_value"]) for a in events["anomalies"]["anomalies"]] == [
-        ("cpu.temp_c", 92.0)
-    ]
+    assert [
+        (a["metric"], a["start"], a["end"], a["peak_value"])
+        for a in events["anomalies"]["anomalies"]
+    ] == [("cpu.package.power_w", "2026-10-10T03:30:00Z", None, 120.0)]
+    assert "available" not in events["anomalies"]
 
 
 async def test_every_tool_declares_a_structured_output_schema(mcp: Client) -> None:

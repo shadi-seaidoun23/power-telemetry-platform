@@ -402,7 +402,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def compare_nodes(
         conn: Db,
-        metric: Annotated[str, MetricName, Query()],
+        metric: Annotated[MetricName, Query()],
         start: AwareDatetime,
         end: AwareDatetime,
     ) -> MetricComparison:

@@ -104,3 +104,11 @@ def test_compare_refuses_an_empty_window(api: TestClient) -> None:
     response = compare(api, "cpu.package.power_w", 0)
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("metric", ["cpu\x00power", "Not A Metric", ""])
+def test_compare_refuses_a_malformed_metric_name(api: TestClient, metric: str) -> None:
+    # Regression: a NUL byte got past validation to PostgreSQL and gave a 500.
+    response = compare(api, metric, 20)
+
+    assert response.status_code == 422, response.text

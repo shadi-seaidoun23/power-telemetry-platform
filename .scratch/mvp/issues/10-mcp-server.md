@@ -4,13 +4,13 @@
 
 **Blocked by:** 07, 09
 
-**Status:** in-progress (anomalies pending 09)
+**Status:** done
 
-- [ ] Tools: `list_nodes`, `describe_node`, `get_metrics`, `compare_nodes`, `find_anomalies`, `get_events_around`, `get_power_efficiency` (all built; the Anomaly parts wait for 09)
+- [x] Tools: `list_nodes`, `describe_node`, `get_metrics`, `compare_nodes`, `find_anomalies`, `get_events_around`, `get_power_efficiency`
 - [x] Every tool returns Pydantic models (typed structured output); Attribution results carry `estimate: true`
 - [x] Prompt `incident_summary(node, timestamp)` guides the client to gather evidence with the tools and write a short Incident summary
 - [x] API URL is configurable; API errors become clear tool errors, not crashes
-- [ ] Each tool is tested through the in-memory MCP client against a running API with seeded data (done except Anomalies, which are served by a test stand-in until 09)
+- [x] Each tool is tested through the in-memory MCP client against a running API with seeded data (Anomalies seeded by running 09's detector)
 - [x] README shows the Claude Desktop config snippet and three example questions
 
 ## Comments
@@ -56,3 +56,21 @@ Open:
 - `describe_node` can't show unavailable Sources with a reason (PLAN's `available`/`reason`): Capabilities carry only metrics that are present. Ticket 04 could add that to the contract.
 - `/v1/compare` reads raw Samples, so it is exact but scans the whole window. That's fine at MVP scale; for multi-day windows it may need a cap or a rollup-based mode without p95.
 - No `make mcp` target. The server is launched by the client (Claude Desktop/Code), not by hand.
+
+**2026-12-07, implementer (agent), finishing on `ticket/10-finish`:** On top of integration/mvp `7980fd4`, which is still the tip, so no merge was needed. Commits: `0bd0cb8` (MCP tools on 09's contract) and `4fe9a9d` (`/v1/compare` metric validation).
+
+Re-check list against the real `GET /v1/anomalies`:
+- Query `start`/`end`/`node` (Node ID) and a bare list with the metric *name*: both match. The only difference was `id`, a UUID string, which was compatible.
+- `ptp_mcp/anomalies.py` is deleted. `FleetApi.anomalies` and `AnomalyReport` now use `ptp_contracts.Anomaly`.
+- The stand-in route is gone: `anomalies_api`, `api_without_anomalies` and `_without_anomalies` were removed from `services/mcp_server/tests/conftest.py`. The two stand-in tests were rewritten to seed Anomalies by running the real detector (`run_once` after refreshing `samples_1m`):
+  - `test_find_anomalies_shows_an_ongoing_anomaly_with_a_null_end` checks the exact output, including `end: null`, and that the `node` filter leaves a second spiking Node out.
+  - `test_find_anomalies_across_the_fleet_names_each_node` checks the fleet-wide listing with Node names.
+  - `test_get_events_around_includes_an_ongoing_anomaly_that_began_before_the_window` checks that an ongoing Anomaly from 03:30 shows up in [03:32, 03:34).
+- The "not available on 404" path is dropped. 09 never returns 404 for "no Anomalies", and an API without the route no longer ships with this server, so a 404 is now an ordinary tool error. `AnomalyReport` lost `available`/`note`, and the "not available" test was deleted. Tool and field descriptions and the prompt now say that `end` is null while an Anomaly is ongoing, and that results overlap the window. The README tool row was updated to match.
+- Red first: all 3 new tests failed (on `available`/`note` being present) before the code change.
+
+Verification:
+- `uv run pytest services/mcp_server`: 25 passed.
+- `make test` (twice): ruff, format and `mypy --strict` clean (101 files), **270 passed**, coverage 92.8%.
+- Testcontainers only, and no containers were left behind.
+
