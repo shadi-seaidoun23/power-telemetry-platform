@@ -187,10 +187,10 @@ def test_old_raw_samples_are_compressed_per_node_and_metric_and_still_read_back(
 
 
 def test_restarting_the_api_keeps_one_retention_policy_per_table_from_config(
-    api: TestClient, api_settings: Settings, pause_policies: Callable[[], None]
+    api: TestClient, api_settings: Settings
 ) -> None:
     with TestClient(create_app(api_settings)):
-        pause_policies()
+        pass
 
     with psycopg.connect(api_settings.database_url) as conn:
         policies = conn.execute(
@@ -206,3 +206,47 @@ def test_restarting_the_api_keeps_one_retention_policy_per_table_from_config(
         ("samples_1h", timedelta(days=60)),
         ("samples_1m", timedelta(days=30)),
     ]
+
+
+def retention_jobs(settings: Settings) -> list[tuple[int, str, timedelta, bool]]:
+    with psycopg.connect(settings.database_url) as conn:
+        return conn.execute(
+            "SELECT j.job_id, coalesce(c.view_name, j.hypertable_name),"
+            " (j.config->>'drop_after')::interval, j.scheduled"
+            " FROM timescaledb_information.jobs j"
+            " LEFT JOIN timescaledb_information.continuous_aggregates c"
+            "   ON c.materialization_hypertable_name = j.hypertable_name"
+            " WHERE j.proc_name = 'policy_retention' ORDER BY 2"
+        ).fetchall()
+
+
+def test_restarting_the_api_with_the_same_config_leaves_its_retention_jobs_alone(
+    api: TestClient, api_settings: Settings
+) -> None:
+    # Recreating them would schedule them again (here: run them in the middle of other tests).
+    before = retention_jobs(api_settings)
+
+    with TestClient(create_app(api_settings)):
+        after = retention_jobs(api_settings)
+
+    assert after == before
+
+
+def test_restarting_the_api_with_a_new_retention_replaces_that_tables_policy(
+    api: TestClient, api_settings: Settings, pause_policies: Callable[[], None]
+) -> None:
+    longer = api_settings.model_copy(update={"retention_1h": timedelta(days=61)})
+    try:
+        with TestClient(create_app(longer)):
+            pause_policies()
+            changed = {name: keep for _, name, keep, _ in retention_jobs(api_settings)}
+    finally:
+        with TestClient(create_app(api_settings)):
+            pause_policies()
+
+    assert changed == {
+        "process_snapshots": timedelta(days=5),
+        "samples": timedelta(days=5),
+        "samples_1m": timedelta(days=30),
+        "samples_1h": timedelta(days=61),
+    }
