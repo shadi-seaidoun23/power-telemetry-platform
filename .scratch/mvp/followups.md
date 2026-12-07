@@ -16,3 +16,6 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - `describe_node` cannot report unavailable Sources with a reason: the Capabilities contract carries only available metrics. The Collector (ticket 04, not built) should report skipped Sources too. (Raised by ticket 10.)
 - `GET /v1/compare` (added by ticket 10) scans raw Samples over the whole window; use rollups for long windows. (Raised by ticket 10.)
 - Ticket 04 (real Collector with hardware detection) is still not built. It is owner-written (🧑) and blocks nothing, but the demo needs it for the Mac/Linux real Node.
+- `GET /v1/compare`: `metric: Annotated[str, MetricName, Query()]` drops MetricName's pattern, so a NUL byte reaches PostgreSQL (500). Schemathesis caught it once; use `Annotated[MetricName, Query()]` as `/metrics` does. (Raised by ticket 09.)
+- Ground truth: `power-spike` faults don't list `mem.used_pct`, which moves 22 → 38 % during the fault. (Raised by ticket 09.)
+- `/v1/anomalies` serves every detector version; after a settings change, old and new Anomalies show side by side. Add a version filter or serve only the current one? (Raised by ticket 09.)
