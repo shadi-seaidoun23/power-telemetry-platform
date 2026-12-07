@@ -3,7 +3,8 @@ ENV_FILE := $(if $(wildcard .env),.env,.env.example)
 COMPOSE  := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
 UV       ?= uv
 
-.PHONY: up down lint typecheck test simulate collect latency score web-dev web-test
+.PHONY: up down lint typecheck test simulate collect latency score web-dev web-test \
+	demo demo-outage demo-stop
 
 # Build and start TimescaleDB, the API and the dashboard (http://127.0.0.1:8080 by
 # default, WEB_HOST_PORT), waiting until all are healthy.
@@ -74,3 +75,82 @@ web-dev:
 # The dashboard checks CI runs: eslint, Vitest, type-check and build.
 web-test:
 	cd web && npm ci && npm run lint && npm test && npm run build
+
+# --- The 2-minute demo (README "Demo") ---------------------------------------------------
+# `make demo` starts the platform, gives five Simulated nodes (node-1 ... node-5, one per
+# scenario; node-3 plays power-spike) 30 min of normal history so the detector has a baseline
+# (deploy/demo_history.py), then runs them live in the background for DEMO_MINUTES. Their
+# Injected faults start about a minute later. COLLECTOR=1 also runs the Collector on this
+# machine as a real Node. Logs, credentials and the ground truth live in DEMO_STATE.
+# Usage: make demo [DEMO_MINUTES=30] [COLLECTOR=1]; then make demo-outage; make demo-stop.
+DEMO_STATE        ?= $(HOME)/.local/state/ptp/demo
+DEMO_MINUTES      ?= 30
+DEMO_METRICS_PORT ?= 9101
+WEB_URL           ?= http://127.0.0.1:8080
+COLLECTOR         ?=
+demo: up
+	@mkdir -p $(DEMO_STATE)
+	@if curl -fsS $(API_URL)/v1/nodes | grep -q '"name":"node-1"'; then \
+		echo "The demo Nodes already have history; not replaying it."; \
+	else \
+		echo "Playing 30 min of history for node-1 ... node-5 ..."; \
+		$(UV) run python deploy/demo_history.py --api-url $(API_URL) --state-dir $(DEMO_STATE); \
+	fi
+	@test ! -f $(DEMO_STATE)/fleet.pid || kill $$(cat $(DEMO_STATE)/fleet.pid) 2>/dev/null || true
+	@nohup $(UV) run python -m ptp_simulator --api-url $(API_URL) --nodes 5 --name node \
+		--scenario idle,steady-load,power-spike,thermal-throttle,goes-offline --seed 7 \
+		--credentials-dir $(DEMO_STATE)/nodes --ground-truth $(DEMO_STATE)/ground-truth.json \
+		--spool-dir $(DEMO_STATE)/spool --metrics-port $(DEMO_METRICS_PORT) \
+		--fault-start 60 --fault-duration 180 --fault-every 1200 --fault-jitter 30 \
+		--duration $$(( $(DEMO_MINUTES) * 60 )) > $(DEMO_STATE)/fleet.log 2>&1 & \
+		echo $$! > $(DEMO_STATE)/fleet.pid
+	@if [ -n "$(COLLECTOR)" ]; then \
+		test ! -f $(DEMO_STATE)/collector.pid || kill $$(cat $(DEMO_STATE)/collector.pid) 2>/dev/null || true; \
+		nohup $(UV) run python -m ptp_collector --api-url $(API_URL) \
+			--credentials-dir $(DEMO_STATE)/nodes --spool-dir $(DEMO_STATE)/spool-collector \
+			--duration $$(( $(DEMO_MINUTES) * 60 )) > $(DEMO_STATE)/collector.log 2>&1 & \
+			echo $$! > $(DEMO_STATE)/collector.pid; \
+		sleep 5; echo; echo "Collector on this machine (log: $(DEMO_STATE)/collector.log):"; \
+		grep -oE 'Source [a-z]+ (found|skipped): .*' $(DEMO_STATE)/collector.log | cut -c1-150 || true; \
+	fi
+	@echo
+	@echo "Demo running: 5 Simulated nodes live for $(DEMO_MINUTES) min (log: $(DEMO_STATE)/fleet.log)."
+	@echo "  Dashboard: $(WEB_URL)    API docs: $(API_URL)/docs"
+	@echo "  In about 1 min node-3's CPU package power spikes to ~110 W for 3 min (node-4"
+	@echo "  overheats and node-5 drops off the network around then too). The detector flags"
+	@echo "  the spike 1-3 min after it starts: a shaded span on node-3's chart and a row under"
+	@echo "  Anomalies."
+	@echo
+	@echo "Then ask Claude Desktop (setup: README, 'Ask the agent'):"
+	@echo "  1. Why did node-3's power spike just now?"
+	@echo "  2. Use the incident_summary prompt for node-3 at the start of that spike."
+	@echo "  3. Which Nodes drew the most CPU package power over the last 15 minutes, and which"
+	@echo "     workload is the least energy-efficient?"
+	@echo
+	@echo "Show spooling: make demo-outage (stops the API for 20 s).   End: make demo-stop"
+
+# Stop the API container for OUTAGE_S seconds while the demo fleet runs: the Nodes spool, then
+# deliver everything once it is back. Prints each Node's sender counters afterwards.
+OUTAGE_S ?= 20
+demo-outage:
+	$(COMPOSE) stop api
+	@echo "API stopped; the Nodes are spooling. Waiting $(OUTAGE_S) s ..."
+	@sleep $(OUTAGE_S)
+	$(COMPOSE) up --detach --wait api
+	@echo "API back. Waiting 20 s for the spools to drain ..."
+	@sleep 20
+	@for i in 0 1 2 3 4; do \
+		printf 'node-%s: ' $$(( i + 1 )); \
+		curl -fsS http://127.0.0.1:$$(( $(DEMO_METRICS_PORT) + i ))/metrics 2>/dev/null \
+			| grep -E '^ptp_sender_(send_failures|dropped_samples)_total|^ptp_sender_spool_depth_batches' \
+			| tr '\n' ' '; echo; \
+	done
+
+# End the demo: stop the background fleet (and Collector), then the platform and its volume.
+# Credentials left in DEMO_STATE are harmless: a Node whose token the new database does not
+# know registers again.
+demo-stop:
+	-@for p in fleet collector; do \
+		test ! -f $(DEMO_STATE)/$$p.pid || kill $$(cat $(DEMO_STATE)/$$p.pid) 2>/dev/null; \
+	done
+	$(MAKE) down V=1

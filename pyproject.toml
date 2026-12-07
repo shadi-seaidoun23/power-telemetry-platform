@@ -73,7 +73,7 @@ known-first-party = [
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
-files = ["services", "packages", "edge"]
+files = ["services", "packages", "edge", "deploy"]
 # Two `conftest.py` (services/ and services/mcp_server/tests/) need distinct module names.
 explicit_package_bases = true
 mypy_path = [
@@ -84,6 +84,7 @@ mypy_path = [
     "edge/collector/src",
     "edge/sender/src",
     "edge/simulator/src",
+    "deploy",
 ]
 
 [[tool.mypy.overrides]]
@@ -91,7 +92,9 @@ module = ["testcontainers.*", "pynvml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["services", "packages", "edge"]
+testpaths = ["services", "packages", "edge", "deploy"]
+# `deploy/demo_history.py` is a script, not a package; its tests import it from here.
+pythonpath = ["deploy"]
 addopts = "-ra --import-mode=importlib"
 markers = ["integration: needs Docker (Testcontainers)"]
 
