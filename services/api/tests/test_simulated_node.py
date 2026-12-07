@@ -104,3 +104,25 @@ def test_a_simulated_node_whose_saved_token_is_unknown_registers_anew(
 
     assert [n["node_id"] for n in nodes_named(api, "sim-forgotten")] == [node_id]
     assert json.loads(credentials.read_text())["node_id"] == node_id
+
+
+def test_a_simulated_nodes_top_processes_and_attribution_are_readable(
+    api: TestClient, tmp_path: Path
+) -> None:
+    node_id = start_idle(api, "sim-processes", tmp_path / "sim-processes.json")
+
+    around = api.get(
+        f"/v1/nodes/{node_id}/processes",
+        params={"at": (T0 + timedelta(seconds=7)).isoformat(), "window": "PT2S"},
+    ).json()
+    window = {"start": T0.isoformat(), "end": (T0 + timedelta(seconds=15)).isoformat()}
+    attribution = api.get(f"/v1/nodes/{node_id}/attribution", params=window).json()
+
+    assert around["snapshot_count"] == 5
+    assert around["nearest"]["time"] == "2026-11-30T09:00:07Z"
+    assert [p["rank"] for p in around["nearest"]["processes"]] == [1, 2, 3, 4, 5]
+    assert attribution["estimate"] is True
+    assert attribution["unattributed_power_w"] == 0.0
+    assert sum(p["power_w"] for p in attribution["processes"]) == pytest.approx(
+        attribution["power_w"], abs=0.01
+    )

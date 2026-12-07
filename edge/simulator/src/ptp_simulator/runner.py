@@ -5,11 +5,17 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import httpx2
 
-from ptp_contracts import Capabilities, NodeCredentials, NodeRegistration, Sample
+from ptp_contracts import (
+    Capabilities,
+    NodeCredentials,
+    NodeRegistration,
+    ProcessSnapshot,
+    Sample,
+)
 from ptp_sender import (
     BatchingSender,
     ReliableSender,
@@ -22,6 +28,13 @@ from ptp_sender import (
 
 class Scenario(Protocol):
     def samples_at(self, time: datetime) -> list[Sample]: ...
+
+
+@runtime_checkable
+class ProcessScenario(Protocol):
+    """A scenario that also reports its top processes, called right after `samples_at`."""
+
+    def processes_at(self, time: datetime) -> list[ProcessSnapshot]: ...
 
 
 class NodeScenario(Scenario, Protocol):
@@ -44,13 +57,17 @@ def run(
     wall: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
-    """Take Samples every `interval_s` (stamped with this Node's clock) until `duration_s`
-    has passed, or forever when it is None; whatever is still buffered is sent at the end."""
+    """Take Samples (and process snapshots, if the scenario has them) every `interval_s`,
+    stamped with this Node's clock, until `duration_s` has passed, or forever when it is None;
+    whatever is still buffered is sent at the end."""
     ticks = None if duration_s is None else round(duration_s / interval_s)
     taken = 0
     try:
         while ticks is None or taken < ticks:
-            sender.add(scenario.samples_at(wall()))
+            now = wall()
+            samples = scenario.samples_at(now)
+            processes = scenario.processes_at(now) if isinstance(scenario, ProcessScenario) else []
+            sender.add(samples, processes)
             taken += 1
             sleep(interval_s)
     finally:

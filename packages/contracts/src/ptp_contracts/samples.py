@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from ptp_contracts.processes import ProcessSnapshot
+
 MetricName = Annotated[
     str,
     Field(
@@ -36,6 +38,10 @@ class SampleBatch(BaseModel):
         description="Chosen by the sender; a batch sent again with the same ID is stored once."
     )
     samples: list[Sample] = Field(min_length=1)
+    processes: list[ProcessSnapshot] = Field(
+        default_factory=list,
+        description="The Node's top processes at the instants of this batch (may be empty).",
+    )
 
 
 class IngestResult(BaseModel):
@@ -43,6 +49,9 @@ class IngestResult(BaseModel):
 
     batch_id: UUID
     accepted: int = Field(description="Samples stored by the request that first committed it.")
+    processes_accepted: int = Field(
+        default=0, description="Process snapshots stored by the request that first committed it."
+    )
     duplicate: bool = Field(description="True when this batch ID had already been stored.")
     committed_at: AwareDatetime = Field(description="Server time the batch was committed.")
 

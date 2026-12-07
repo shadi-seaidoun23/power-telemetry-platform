@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     node_stale_after_s: float = Field(default=60.0, gt=0)
     """A Node silent for longer than this many seconds is reported as stale."""
 
+    attribution_snapshot_max_age_s: float = Field(default=10.0, gt=0)
+    """Attribution matches a power Sample to a process snapshot at most this many seconds
+    away; power with none that close stays unattributed."""
+
     @model_validator(mode="after")
     def _retention_outlasts_refresh_windows(self) -> Self:
         # A rollup refresh recomputes its window from the source; if the source were
