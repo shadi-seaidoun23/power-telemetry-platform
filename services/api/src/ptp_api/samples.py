@@ -37,10 +37,16 @@ def _store_once(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestRe
         # Concurrent copies of one batch wait on this row's key; only the first stores Samples.
         row = conn.execute(
             "INSERT INTO ingest_batches"
-            " (node_id, batch_id, sample_count, process_count, committed_at)"
-            " VALUES (%s, %s, %s, %s, clock_timestamp())"
+            " (node_id, batch_id, sample_count, process_count, committed_at, newest_time)"
+            " VALUES (%s, %s, %s, %s, clock_timestamp(), coalesce(%s, clock_timestamp()))"
             " ON CONFLICT DO NOTHING RETURNING sample_count, process_count, committed_at",
-            (node_id, batch.batch_id, len(batch.samples), len(batch.processes)),
+            (
+                node_id,
+                batch.batch_id,
+                len(batch.samples),
+                len(batch.processes),
+                _newest_time(batch),
+            ),
         ).fetchone()
         if row is None:
             row = conn.execute(
@@ -84,6 +90,12 @@ def _store_once(conn: Connection, node_id: UUID, batch: SampleBatch) -> IngestRe
             duplicate=False,
             committed_at=row[2],
         )
+
+
+def _newest_time(batch: SampleBatch) -> datetime | None:
+    """Collector time of the batch's newest Sample or process snapshot (None if it has none)."""
+    times = [s.time for s in batch.samples] + [p.time for p in batch.processes]
+    return max(times, default=None)
 
 
 def node_exists(conn: Connection, node_id: UUID) -> bool:

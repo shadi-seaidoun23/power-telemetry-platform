@@ -1,4 +1,4 @@
-"""Retention policies, set at API startup from Settings so they follow the config."""
+"""Retention policies and jobs, set at API startup from Settings so they follow the config."""
 
 from datetime import timedelta
 
@@ -8,6 +8,10 @@ from ptp_api.settings import Settings
 
 # Shared with migrations: one process at a time changes the schema or its policies.
 _LOCK_ID = 0x5054_5001
+
+# Procedure from migration 0016: forgets batch IDs once raw retention has dropped their data.
+_BATCH_CLEANUP = "ptp_drop_expired_ingest_batches"
+_BATCH_CLEANUP_EVERY = timedelta(hours=1)
 
 
 def apply_retention(settings: Settings) -> None:
@@ -41,3 +45,21 @@ def apply_retention(settings: Settings) -> None:
                 continue
             conn.execute("SELECT remove_retention_policy(%s, if_exists => true)", (relation,))
             conn.execute("SELECT add_retention_policy(%s, drop_after => %s)", (relation, keep))
+        _schedule_batch_cleanup(conn, settings.retention_raw)
+
+
+def _schedule_batch_cleanup(conn: psycopg.Connection, drop_after: timedelta) -> None:
+    """One cleanup job for batch IDs, driven by the raw retention; left alone if it matches."""
+    jobs = conn.execute(
+        "SELECT job_id, (config->>'drop_after')::interval FROM timescaledb_information.jobs"
+        " WHERE proc_name = %s",
+        (_BATCH_CLEANUP,),
+    ).fetchall()
+    if [keep for _, keep in jobs] == [drop_after]:
+        return
+    for job_id, _ in jobs:
+        conn.execute("SELECT delete_job(%s)", (job_id,))
+    conn.execute(
+        "SELECT add_job(%s, %s, config => jsonb_build_object('drop_after', %s::interval))",
+        (_BATCH_CLEANUP, _BATCH_CLEANUP_EVERY, drop_after),
+    )
