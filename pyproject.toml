@@ -24,7 +24,9 @@ dev = [
     "mypy>=1.13",
     "psycopg[binary]>=3.2",
     "pytest>=8.3",
+    "pytest-cov>=6",
     "ruff>=0.8",
+    "schemathesis>=4",
     "testcontainers[postgres]>=4.15,<5",
 ]
 
@@ -53,3 +55,14 @@ ignore_missing_imports = true
 testpaths = ["services", "packages", "edge"]
 addopts = "-ra --import-mode=importlib"
 markers = ["integration: needs Docker (Testcontainers)"]
+
+# `make test` runs pytest with `--cov`; CI fails when total coverage drops under 80%.
+[tool.coverage.run]
+source = ["ptp_api", "ptp_contracts", "ptp_sender", "ptp_simulator"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "if __name__ == .__main__.:"]

@@ -15,7 +15,13 @@ from ptp_simulator import IdleScenario, start
 pytestmark = pytest.mark.integration
 
 T0 = datetime(2026, 11, 30, 9, tzinfo=UTC)
-IDLE_METRICS = ["cpu.package.power_w", "cpu.temp_c", "cpu.util_pct", "mem.used_pct"]
+IDLE_METRICS = [
+    "cpu.freq_mhz",
+    "cpu.package.power_w",
+    "cpu.temp_c",
+    "cpu.util_pct",
+    "mem.used_pct",
+]
 
 
 class FakeTime:

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ptp_contracts.processes import ProcessSnapshot
+from ptp_contracts.times import CollectorTime
 
 MetricName = Annotated[
     str,
@@ -24,9 +25,10 @@ class Sample(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    time: AwareDatetime = Field(description="When the Collector took the Sample (with timezone).")
+    time: CollectorTime = Field(description="When the Collector took the Sample (with timezone).")
     metric: MetricName
-    value: float = Field(allow_inf_nan=False)
+    # Strict: a JSON number only; lax mode would take `true` or `"1.5"`.
+    value: float = Field(allow_inf_nan=False, strict=True)
 
 
 class SampleBatch(BaseModel):

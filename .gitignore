@@ -8,3 +8,5 @@ node_modules/
 .pytest_cache/
 web/dist/
 *.tsbuildinfo
+.coverage
+coverage.xml

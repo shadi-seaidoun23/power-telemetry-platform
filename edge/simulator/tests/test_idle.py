@@ -13,6 +13,7 @@ IDLE_RANGES = {
     "cpu.package.power_w": (3.0, 20.0),
     "cpu.util_pct": (0.0, 10.0),
     "cpu.temp_c": (30.0, 55.0),
+    "cpu.freq_mhz": (800.0, 2500.0),
     "mem.used_pct": (10.0, 40.0),
 }
 
@@ -66,6 +67,6 @@ def test_a_15_second_idle_run_sends_a_batch_every_5_seconds_stamped_with_node_ti
 
     run(IdleScenario(seed=1), sender, duration_s=15, wall=time.wall, sleep=time.sleep)
 
-    assert [len(b.samples) for b in sent] == [20, 20, 20]
+    assert [len(b.samples) for b in sent] == [25, 25, 25]
     power: list[Sample] = [s for b in sent for s in b.samples if s.metric == "cpu.package.power_w"]
     assert [s.time for s in power] == [T0 + timedelta(seconds=i) for i in range(15)]

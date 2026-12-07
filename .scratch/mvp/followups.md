@@ -12,3 +12,4 @@ Items raised by implementers that belong to no ticket yet. Triage before the cod
 - Ingest does not check Samples against the Node's declared Capabilities. (Raised by ticket 03.)
 - Simulator exit log does not mention the stopped-on-401 state. (Raised by ticket 15.)
 - Attribution: only the top 5 processes per snapshot are counted, so idle power is spread over them; `energy_j` assumes evenly spaced power Samples; `/efficiency` runs one Attribution per Node. Fine for the MVP, but document it in the README. (Raised by ticket 07.)
+- Simulated fleet runs in one thread, so a hung API stalls every Simulated node. Matters for the M2 load test. (Raised by ticket 08.)
