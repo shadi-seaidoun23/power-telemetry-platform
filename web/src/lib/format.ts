@@ -20,10 +20,17 @@ export function summarizeCapabilities(capabilities: Capabilities): string {
   return `${count} ${count === 1 ? "metric" : "metrics"} from ${sources.join(", ")}`;
 }
 
-/** How long an Anomaly lasted: "45 s", "5 min", "2 h 30 min", or "ongoing" without an end. */
-export function formatDuration(start: string, end: string | null): string {
-  if (end === null) return "ongoing";
-  const seconds = Math.round((Date.parse(end) - Date.parse(start)) / 1000);
+/**
+ * How long an Anomaly lasted: "45 s", "5 min", "2 h 30 min"; one without an end
+ * (still in progress) reads "ongoing, 4 min so far", measured to `now`.
+ */
+export function formatDuration(start: string, end: string | null, now: number = Date.now()): string {
+  if (end === null) return `ongoing, ${formatSpan(now - Date.parse(start))} so far`;
+  return formatSpan(Date.parse(end) - Date.parse(start));
+}
+
+function formatSpan(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} min`;

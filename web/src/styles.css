@@ -289,6 +289,12 @@ select {
   text-align: right;
 }
 
+/* Still in progress: the duration cell ("ongoing, 4 min so far") takes the Anomaly colour. */
+.anomalies tr.ongoing td:nth-child(4) {
+  color: var(--anomaly);
+  font-weight: 600;
+}
+
 .link {
   border: 0;
   padding: 0;

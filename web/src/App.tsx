@@ -46,10 +46,10 @@ export function App() {
   });
 
   const series = seriesPoll.data;
-  const feed = anomaliesPoll.data;
+  const anomalies = anomaliesPoll.data;
   const spans =
-    series && feed?.available
-      ? anomalySpans(feed.anomalies, series.node_id, series.metric, {
+    series && anomalies
+      ? anomalySpans(anomalies, series.node_id, series.metric, {
           start: Date.parse(series.start),
           end: Date.parse(series.end),
         })
@@ -121,8 +121,11 @@ export function App() {
 
         <section aria-labelledby="anomalies-heading" className="panel">
           <h2 id="anomalies-heading">Anomalies in the last {range.label}</h2>
-          {anomaliesPoll.error && <p className="notice">Couldn't load Anomalies: {anomaliesPoll.error.message}</p>}
-          <AnomalyList feed={feed} nodes={nodes} onSelect={select} />
+          {anomaliesPoll.error && (
+            <p className="notice">Couldn't load Anomalies: {anomaliesPoll.error.message}. Retrying every 5 s.</p>
+          )}
+          {!anomalies && !anomaliesPoll.error && <p className="empty">Loading Anomalies.</p>}
+          <AnomalyList anomalies={anomalies} nodes={nodes} now={anomaliesPoll.updatedAt ?? 0} onSelect={select} />
         </section>
       </main>
     </div>

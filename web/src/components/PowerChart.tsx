@@ -22,7 +22,7 @@ interface Props {
 const DAY = 24 * 3_600_000;
 
 export function PowerChart({ series, spans }: Props) {
-  const points = toChartPoints(series.points);
+  const points = toChartPoints(series.points, series.resolution);
   const domain: [number, number] = [Date.parse(series.start), Date.parse(series.end)];
   const long = domain[1] - domain[0] > DAY;
   const tick = (t: number) =>
@@ -66,6 +66,11 @@ export function PowerChart({ series, spans }: Props) {
               stroke="var(--anomaly)"
               strokeOpacity={0.8}
               ifOverflow="hidden"
+              label={
+                span.ongoing
+                  ? { value: "ongoing", position: "insideTopRight", fill: "var(--anomaly)", fontSize: 11 }
+                  : undefined
+              }
             />
           ))}
           <Area
@@ -87,7 +92,9 @@ export function PowerChart({ series, spans }: Props) {
           <Tooltip
             labelFormatter={(t) => new Date(Number(t)).toLocaleString()}
             formatter={(v) =>
-              Array.isArray(v)
+              v === null || v === undefined
+                ? "no data"
+                : Array.isArray(v)
                 ? `${formatValue(Number(v[0]), unit)} to ${formatValue(Number(v[1]), unit)}`
                 : formatValue(Number(v), unit)
             }

@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from ptp_contracts import (
+    Anomaly,
     Attribution,
     MetricSeries,
     Node,
@@ -17,7 +18,6 @@ from ptp_contracts import (
     RollupPoint,
     UnavailableSource,
 )
-from ptp_mcp.anomalies import Anomaly
 
 
 class NodeSummary(BaseModel):
@@ -131,20 +131,14 @@ class AnomalyItem(BaseModel):
     metric: str
     start: datetime
     end: datetime | None = Field(description="Null while the Anomaly is still going on.")
-    peak_z: float = Field(description="Highest z-score against the rolling baseline.")
+    peak_z: float = Field(
+        description="The z-score furthest from 0 against the rolling baseline (negative for a"
+        " drop)."
+    )
     peak_value: float = Field(description="The metric's value at the peak, in its unit.")
 
 
-NOT_AVAILABLE = (
-    "Anomaly detection is not available on this platform yet (the API does not serve"
-    " `/v1/anomalies`). Look at the metrics directly, e.g. with `get_metrics` or"
-    " `compare_nodes`."
-)
-
-
 class AnomalyReport(BaseModel):
-    available: bool = Field(description="False where the platform does not detect Anomalies.")
-    note: str | None = Field(default=None, description="Why `available` is false.")
     start: datetime
     end: datetime
     anomalies: list[AnomalyItem] = Field(description="Latest start first.")
@@ -154,11 +148,9 @@ class AnomalyReport(BaseModel):
         cls,
         start: datetime,
         end: datetime,
-        found: list[Anomaly] | None,
+        found: list[Anomaly],
         names: Mapping[UUID, str],
     ) -> Self:
-        if found is None:
-            return cls(available=False, note=NOT_AVAILABLE, start=start, end=end, anomalies=[])
         items = [
             AnomalyItem(
                 node_id=a.node_id,
@@ -171,7 +163,7 @@ class AnomalyReport(BaseModel):
             )
             for a in sorted(found, key=lambda a: a.start, reverse=True)
         ]
-        return cls(available=True, start=start, end=end, anomalies=items)
+        return cls(start=start, end=end, anomalies=items)
 
 
 class EventsAround(BaseModel):
@@ -180,7 +172,10 @@ class EventsAround(BaseModel):
     timestamp: datetime
     start: datetime = Field(description="`timestamp - window`.")
     end: datetime = Field(description="`timestamp + window`.")
-    anomalies: AnomalyReport = Field(description="This Node's Anomalies in [start, end).")
+    anomalies: AnomalyReport = Field(
+        description="This Node's Anomalies overlapping [start, end), including ongoing ones"
+        " that began earlier."
+    )
     processes: ProcessesAround = Field(
         description="Top processes in [start, end] (`top`, busiest first) and the snapshot"
         " nearest `timestamp`."
