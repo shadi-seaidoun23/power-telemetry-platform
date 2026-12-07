@@ -11,9 +11,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Anomalies, or `available: false` while the API has no `/v1/anomalies` (ticket 09). */
-export type AnomalyFeed = { available: true; anomalies: Anomaly[] } | { available: false };
-
 async function getJson<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams(params).toString();
   const response = await fetch(query ? `${path}?${query}` : path, { signal });
@@ -52,17 +49,12 @@ export function getMetrics(
   );
 }
 
-export async function listAnomalies(
+/** Anomalies overlapping [start, end), fleet-wide unless `node` is given. Errors (404 included) throw `ApiError`. */
+export function listAnomalies(
   query: { start: Date; end: Date; node?: string },
   signal?: AbortSignal,
-): Promise<AnomalyFeed> {
+): Promise<Anomaly[]> {
   const params: Record<string, string> = { start: query.start.toISOString(), end: query.end.toISOString() };
   if (query.node) params.node = query.node;
-  try {
-    return { available: true, anomalies: await getJson<Anomaly[]>("/v1/anomalies", params, signal) };
-  } catch (error) {
-    // Until ticket 09 ships the endpoint, the API answers 404 for this route.
-    if (error instanceof ApiError && error.status === 404) return { available: false };
-    throw error;
-  }
+  return getJson<Anomaly[]>("/v1/anomalies", params, signal);
 }

@@ -40,6 +40,8 @@ export interface AnomalySpan {
   id: string;
   x1: number;
   x2: number;
+  /** Still in progress (`end: null`): the span runs to the window's end. */
+  ongoing: boolean;
 }
 
 /** The Anomalies to shade on one Node's chart of one metric, clipped to the window. */
@@ -55,6 +57,7 @@ export function anomalySpans(
       id: a.id,
       x1: Math.max(window.start, Date.parse(a.start)),
       x2: Math.min(window.end, a.end === null ? window.end : Date.parse(a.end)),
+      ongoing: a.end === null,
     }))
     .filter((span) => span.x1 < span.x2);
 }

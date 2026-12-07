@@ -46,15 +46,22 @@ export interface MetricSeries {
 }
 
 /**
- * `GET /v1/anomalies` item, per the spec's data model. Ticket 09 builds the
- * endpoint; `end` may turn out to be null for an Anomaly still in progress.
+ * `GET /v1/anomalies` item (mirrors `ptp_contracts.Anomaly`). The API serves a
+ * bare list, oldest start first, of the Anomalies overlapping [start, end).
  */
 export interface Anomaly {
+  /** UUID. */
   id: string;
   node_id: string;
+  /** Metric name, e.g. `cpu.package.power_w`. */
   metric: string;
   start: string;
+  /** Null while the Anomaly is still in progress; a later detector run fills it in. */
   end: string | null;
   peak_z: number;
   peak_value: number;
+  /** The baseline the Anomaly departed from. */
+  baseline_mean: number;
+  baseline_std: number;
+  detector_version: string;
 }

@@ -66,6 +66,11 @@ export function PowerChart({ series, spans }: Props) {
               stroke="var(--anomaly)"
               strokeOpacity={0.8}
               ifOverflow="hidden"
+              label={
+                span.ongoing
+                  ? { value: "ongoing", position: "insideTopRight", fill: "var(--anomaly)", fontSize: 11 }
+                  : undefined
+              }
             />
           ))}
           <Area

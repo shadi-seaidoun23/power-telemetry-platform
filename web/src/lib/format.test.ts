@@ -51,8 +51,9 @@ describe("formatDuration", () => {
       formatDuration("2026-12-07T11:00:00Z", "2026-12-07T13:30:00Z"),
     ]).toEqual(["45 s", "5 min", "2 h 30 min"]);
   });
-  test("an Anomaly without an end is ongoing", () => {
-    expect(formatDuration("2026-12-07T13:20:00Z", null)).toBe("ongoing");
+  test("an Anomaly without an end is ongoing, with how long it has run so far", () => {
+    const now = Date.parse("2026-12-07T13:24:10Z");
+    expect(formatDuration("2026-12-07T13:20:00Z", null, now)).toBe("ongoing, 4 min so far");
   });
 });
 

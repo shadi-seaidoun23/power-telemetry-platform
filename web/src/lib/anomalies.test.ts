@@ -1,7 +1,16 @@
 import { expect, test } from "vitest";
 import { recentAnomalies } from "./anomalies";
 
-const base = { node_id: "n1", metric: "cpu.package.power_w", end: null, peak_z: 4, peak_value: 100 };
+const base = {
+  node_id: "n1",
+  metric: "cpu.package.power_w",
+  end: null,
+  peak_z: 4,
+  peak_value: 100,
+  baseline_mean: 40,
+  baseline_std: 2,
+  detector_version: "zscore-1",
+};
 
 test("lists the latest-starting Anomalies first, up to the limit", () => {
   const anomalies = [
