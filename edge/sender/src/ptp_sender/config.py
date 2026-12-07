@@ -70,13 +70,16 @@ def build_sender(
     token: str,
     *,
     clock: Callable[[], float] = time.monotonic,
+    client: IngestClient | None = None,
 ) -> tuple[BatchingSender, ReliableSender]:
     """The sender an edge program uses: add Samples to the first; read counters from the second.
 
     `clock` (seconds from any fixed origin) times both the batch interval and retry delays.
+    `client` replaces the default `IngestClient(http, token)` (Simulated nodes use it to play
+    a network outage).
     """
     reliable = ReliableSender(
-        IngestClient(http, token),
+        client or IngestClient(http, token),
         Spool(config.spool_dir_for(token), max_bytes=config.spool_max_bytes),
         retry=RetryPolicy(config.retry_base_delay_s, config.retry_max_delay_s),
         clock=clock,
