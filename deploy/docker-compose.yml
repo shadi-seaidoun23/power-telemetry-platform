@@ -27,6 +27,7 @@ services:
       PTP_INGEST_MAX_SAMPLES: ${PTP_INGEST_MAX_SAMPLES:-5000}
       PTP_INGEST_MAX_BYTES: ${PTP_INGEST_MAX_BYTES:-1048576}
       PTP_NODE_STALE_AFTER_S: ${PTP_NODE_STALE_AFTER_S:-60}
+      PTP_ATTRIBUTION_SNAPSHOT_MAX_AGE_S: ${PTP_ATTRIBUTION_SNAPSHOT_MAX_AGE_S:-10}
       PTP_READ_MAX_POINTS: ${PTP_READ_MAX_POINTS:-10000}
       PTP_RETENTION_RAW: ${PTP_RETENTION_RAW:-P7D}
       PTP_RETENTION_1M: ${PTP_RETENTION_1M:-P90D}
@@ -44,6 +45,21 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build:
+      context: ../web
+      dockerfile: ../deploy/web.Dockerfile
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
       interval: 2s
       timeout: 5s
       retries: 30

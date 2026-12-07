@@ -3,9 +3,10 @@ ENV_FILE := $(if $(wildcard .env),.env,.env.example)
 COMPOSE  := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
 UV       ?= uv
 
-.PHONY: up down lint typecheck test simulate latency
+.PHONY: up down lint typecheck test simulate latency web-dev web-test
 
-# Build and start the API and TimescaleDB, waiting until both are healthy.
+# Build and start TimescaleDB, the API and the dashboard (http://127.0.0.1:8080 by
+# default, WEB_HOST_PORT), waiting until all are healthy.
 up:
 	$(COMPOSE) up --build --detach --wait
 
@@ -44,3 +45,11 @@ simulate:
 # Print p50/p99 end-to-end latency and Samples per minute from the running API's /metrics.
 latency:
 	$(UV) run python -m ptp_api.latency_report --url $(API_URL)/metrics
+
+# Dashboard in dev mode (http://127.0.0.1:5173), forwarding /v1 to API_URL.
+web-dev:
+	cd web && (test -d node_modules || npm ci) && PTP_API_URL=$(API_URL) npm run dev
+
+# The dashboard checks CI runs: eslint, Vitest, type-check and build.
+web-test:
+	cd web && npm ci && npm run lint && npm test && npm run build

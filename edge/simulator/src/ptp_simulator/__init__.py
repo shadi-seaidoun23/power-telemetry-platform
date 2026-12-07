@@ -5,8 +5,10 @@ a ground-truth file of their Injected faults (format: `ptp_simulator.ground_trut
 """
 
 from ptp_simulator.ground_truth import GroundTruth, GroundTruthNode, InjectedFault
+from ptp_simulator.processes import ProcessTable
 from ptp_simulator.runner import (
     NodePlan,
+    ProcessScenario,
     RunningNode,
     Scenario,
     plan_fleet,
@@ -34,6 +36,8 @@ __all__ = [
     "InjectedFaultWindow",
     "NodePlan",
     "Phase",
+    "ProcessScenario",
+    "ProcessTable",
     "RunningNode",
     "Scenario",
     "plan_fleet",

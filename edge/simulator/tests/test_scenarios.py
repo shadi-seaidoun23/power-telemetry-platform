@@ -145,3 +145,32 @@ def test_a_run_ending_mid_fault_reports_the_fault_cut_at_the_end() -> None:
     assert len(faults) == 1
     assert faults[0].start <= T0 + timedelta(seconds=330)
     assert faults[0].end == end
+
+
+def test_process_snapshots_show_the_faults_workload_owning_most_of_the_cpu() -> None:
+    scenario = SCENARIOS["power-spike"](seed=3, schedule=SCHEDULE)
+    snapshots = []
+    for i in range(900):
+        t = T0 + timedelta(seconds=i)
+        util = next(s.value for s in scenario.samples_at(t) if s.metric == "cpu.util_pct")
+        snapshots.append((t, util, scenario.processes_at(t)))
+    faults = scenario.injected_faults(until=T0 + timedelta(seconds=900))
+
+    for t, util, top in snapshots:
+        assert len(top) == 5
+        assert sum(p.cpu_pct for p in top) <= util * 8  # never more than the machine used
+        if inside(t, faults):
+            assert top[0].name == "blender"
+            assert top[0].cpu_pct > 0.8 * util * 8
+        else:
+            assert "blender" not in {p.name for p in top}
+    pids = {p.pid for _, _, top in snapshots for p in top if p.name == "blender"}
+    assert len(pids) == 1
+
+
+def test_steady_load_names_its_workload_in_every_snapshot() -> None:
+    scenario = SCENARIOS["steady-load"](seed=3, schedule=SCHEDULE)
+    for i in range(60):
+        t = T0 + timedelta(seconds=i)
+        scenario.samples_at(t)
+        assert scenario.processes_at(t)[0].name == "postgres"

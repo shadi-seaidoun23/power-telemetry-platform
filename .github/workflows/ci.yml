@@ -20,3 +20,21 @@ jobs:
         run: uv sync --frozen
       - name: ruff, mypy --strict, pytest (same as `make test`)
         run: make test
+
+  web:
+    # The dashboard (web/), separate from the Python checks.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: eslint, Vitest, type-check and build
+        run: npm run lint && npm test && npm run build

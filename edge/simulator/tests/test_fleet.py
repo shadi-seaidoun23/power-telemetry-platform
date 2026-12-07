@@ -213,3 +213,26 @@ def test_nodes_playing_the_same_scenario_differ_in_values_and_fault_times(
         ) != (values(api, str(b.node_id), "cpu.package.power_w", T0, T0 + timedelta(minutes=1)))
         starts = {f.start for f in truth.faults if f.node_id in (a.node_id, b.node_id)}
         assert len(starts) == 4, scenario
+
+
+def test_an_outage_due_just_after_the_last_tick_does_not_hold_back_the_final_batch(
+    tmp_path: Path,
+) -> None:
+    time = FakeTime()
+    api = FakeApi(time)
+    outage_at_end = FaultSchedule(first_at_s=40, duration_s=10, every_s=60, jitter_s=0)
+    with httpx2.Client(base_url="http://api", transport=httpx2.MockTransport(api.handle)) as http:
+        (node,) = start_fleet(
+            http,
+            plan_fleet(nodes=1, scenarios=["goes-offline"], seed=1, schedule=outage_at_end),
+            credentials_dir=tmp_path / "creds",
+            config=SenderConfig(spool_dir=tmp_path / "spool"),
+            ground_truth_file=tmp_path / "truth.json",
+            duration_s=40,
+            wall=time.wall,
+            sleep=time.sleep,
+            clock=time.monotonic,
+        )
+
+    assert node.delivery.spool_depth == 0
+    assert GroundTruth.model_validate_json((tmp_path / "truth.json").read_bytes()).faults == []

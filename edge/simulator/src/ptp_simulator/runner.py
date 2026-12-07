@@ -14,11 +14,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import httpx2
 
-from ptp_contracts import NodeCredentials, NodeRegistration, Sample, SampleBatch
+from ptp_contracts import NodeCredentials, NodeRegistration, ProcessSnapshot, Sample, SampleBatch
 from ptp_contracts.samples import IngestResult
 from ptp_sender import (
     BatchingSender,
@@ -38,6 +38,13 @@ log = logging.getLogger(__name__)
 
 class Scenario(Protocol):
     def samples_at(self, time: datetime) -> list[Sample]: ...
+
+
+@runtime_checkable
+class ProcessScenario(Protocol):
+    """A scenario that also reports its top processes, called right after `samples_at`."""
+
+    def processes_at(self, time: datetime) -> list[ProcessSnapshot]: ...
 
 
 def _utc_now() -> datetime:
@@ -73,7 +80,11 @@ def _drive(
             span.first = span.first or now
             span.last = now
             for scenario, sender in nodes:
-                sender.add(scenario.samples_at(now))
+                samples = scenario.samples_at(now)
+                processes = (
+                    scenario.processes_at(now) if isinstance(scenario, ProcessScenario) else []
+                )
+                sender.add(samples, processes)
             taken += 1
             if clock:
                 next_tick += interval_s
@@ -94,8 +105,9 @@ def run(
     wall: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
-    """Take Samples every `interval_s` (stamped with this Node's clock) until `duration_s`
-    has passed, or forever when it is None; whatever is still buffered is sent at the end."""
+    """Take Samples (and process snapshots, if the scenario has them) every `interval_s`,
+    stamped with this Node's clock, until `duration_s` has passed, or forever when it is None;
+    whatever is still buffered is sent at the end."""
     _drive(
         [(scenario, sender)],
         duration_s=duration_s,
@@ -137,13 +149,12 @@ def _launch(
     credentials_file: Path,
     config: SenderConfig,
     metrics_port: int | None,
-    wall: Callable[[], datetime],
     clock: Callable[[], float],
 ) -> RunningNode:
     """Register the Node with its scenario's Capabilities and build its sender."""
     registration = NodeRegistration(name=name, kind="simulated", capabilities=scenario.capabilities)
     creds = register(http, registration, credentials_file)
-    client = _OutageClient(http, creds.token, lambda: scenario.offline_at(wall()))
+    client = _OutageClient(http, creds.token, scenario.offline_now)
     sender, delivery = build_sender(config, http, creds.token, clock=clock, client=client)
     if metrics_port:
         SenderMetrics(delivery).serve(metrics_port)
@@ -176,7 +187,6 @@ def start(
         credentials_file=credentials_file,
         config=config,
         metrics_port=metrics_port,
-        wall=wall,
         clock=clock,
     )
     with contextlib.suppress(KeyboardInterrupt):
@@ -269,7 +279,6 @@ def start_fleet(
                 credentials_file=credentials_dir / f"{p.name}.json",
                 config=node_config,
                 metrics_port=metrics_port + i if metrics_port else None,
-                wall=wall,
                 clock=clock,
             )
         )

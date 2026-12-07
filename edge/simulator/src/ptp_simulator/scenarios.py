@@ -15,8 +15,9 @@ for the scenarios with an Injected fault, a fault `Phase` played in the windows 
 | `goes-offline`     | ~2 % CPU, ~8 W           | `offline`: Samples are still taken but none   |
 |                    |                          | is sent; the spool drains afterwards          |
 
-The named workload is the process behind the load at a moment (`workload_at`); ticket 07's
-process snapshots use it so the right process shows up during a spike.
+The named workload is the process behind the load at a moment (`workload_at`). Process
+snapshots (`processes_at`, from ticket 07's `ProcessTable`) give it most of the tick's CPU, so
+Attribution for a power spike points at `blender`; background desktop processes share the rest.
 """
 
 import random
@@ -25,7 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import ClassVar, Literal
 
-from ptp_contracts import Capabilities, MetricCapability, Sample
+from ptp_contracts import Capabilities, MetricCapability, ProcessSnapshot, Sample
+from ptp_simulator.processes import ProcessTable
 
 FaultKind = Literal["power-spike", "thermal-throttle", "offline"]
 
@@ -50,6 +52,7 @@ _C_PER_W = 0.4  # steady-state temperature rise per watt with working cooling
 _THROTTLE_FROM_C = 85.0  # above this the CPU cuts its clock, more the hotter it gets...
 _THROTTLE_FULL_C = 97.0  # ...up to the most it will cut, here
 _MAX_THROTTLE = 0.6  # the clock never drops below 40 % of what the load asks for
+_WORKLOAD_SHARE = 0.9  # of the busy CPU, what the named workload uses
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,11 @@ class DesktopScenario:
         self._shift_s = float(random.Random(seed).randint(0, int(self.schedule.jitter_s)))
         self._started_at: datetime | None = None
         self._temp_c: float | None = None
+        self._util_pct = 0.0
+        self._last_tick: datetime | None = None
+        self._processes = ProcessTable(
+            None if seed is None else random.Random(seed).getrandbits(32)
+        )
 
     # -- the plan ----------------------------------------------------------------------
 
@@ -154,6 +162,11 @@ class DesktopScenario:
         """True while this Node must not reach the platform."""
         return self.phase_at(time).offline
 
+    def offline_now(self) -> bool:
+        """True while the latest tick is in an outage. Sends follow the ticks, not the wall
+        clock, so the flush after the last tick is not held back by an outage due later."""
+        return self._last_tick is not None and self.offline_at(self._last_tick)
+
     def injected_faults(self, until: datetime) -> list[InjectedFaultWindow]:
         """The Injected faults that started before `until`, the last one cut at `until`."""
         if self.fault is None or self.fault_kind is None or self._started_at is None:
@@ -181,12 +194,14 @@ class DesktopScenario:
     def samples_at(self, time: datetime) -> list[Sample]:
         """One Sample per metric, taken at `time` (call once a second, in time order)."""
         phase = self.phase_at(time)
+        self._last_tick = time
         rng = self._rng
         if phase.util_pct < 10:
             util = rng.gammavariate(2.0, phase.util_pct / 2.0)
         else:
             util = rng.gauss(phase.util_pct, 1.0 + 0.04 * phase.util_pct)
         util = _clamp(util, 0.0, 100.0)
+        self._util_pct = round(util, 2)
 
         # The clock follows the load, minus whatever thermal throttling takes away.
         temp_c = self._temp_c if self._temp_c is not None else _AMBIENT_C
@@ -208,11 +223,19 @@ class DesktopScenario:
         mem = _clamp(phase.mem_pct + rng.gauss(0.0, 0.3), 1.0, 99.0)
         return [
             Sample(time=time, metric="cpu.package.power_w", value=round(power, 3)),
-            Sample(time=time, metric="cpu.util_pct", value=round(util, 2)),
+            Sample(time=time, metric="cpu.util_pct", value=self._util_pct),
             Sample(time=time, metric="cpu.temp_c", value=round(self._temp_c, 1)),
             Sample(time=time, metric="cpu.freq_mhz", value=round(freq)),
             Sample(time=time, metric="mem.used_pct", value=round(mem, 2)),
         ]
+
+    def processes_at(self, time: datetime) -> list[ProcessSnapshot]:
+        """The top 5 processes at `time` (call right after `samples_at`): the named workload,
+        if any, takes most of the tick's CPU; background desktop processes share the rest."""
+        workload = self.workload_at(time)
+        cores = self._processes.cores
+        workloads = {} if workload is None else {workload: _WORKLOAD_SHARE * self._util_pct * cores}
+        return self._processes.snapshot(time, busy_pct=self._util_pct, workloads=workloads)
 
 
 class IdleScenario(DesktopScenario):

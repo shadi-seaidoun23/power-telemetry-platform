@@ -87,6 +87,14 @@ def test_a_fleets_ground_truth_matches_what_the_api_stored(api: TestClient, tmp_
         before = [v for t, v in power if t < fault.start - timedelta(seconds=30)]
         if fault.kind == "power-spike":
             assert min(during) > 60 > 25 > max(before)
+            # Ticket 07's Attribution over the spike points at the fault's workload.
+            attribution = api.get(
+                f"/v1/nodes/{node_id}/attribution",
+                params={"start": fault.start.isoformat(), "end": fault.end.isoformat()},
+            ).json()
+            top = max(attribution["processes"], key=lambda p: p["share"])
+            assert top["name"] == fault.workload == "blender"
+            assert top["share"] > 0.8
         if fault.kind == "thermal-throttle":
             temp = stored(api, node_id, "cpu.temp_c")
             settled = [v for t, v in temp if fault.start + timedelta(minutes=1) <= t < fault.end]
