@@ -57,3 +57,5 @@ Notes for later tickets:
 - Edge programs: `Sample` and `ProcessSnapshot` fields are now strict; send ISO date-time strings and JSON numbers (they already do).
 - A hand-raised 422 (string `detail`) needs `422: _unprocessable(...)` in the route's `responses`, or the contract test fails.
 - A new image: add a `build` section to `deploy/docker-compose.yml`; CI picks it up.
+
+**2026-12-07, review fixes (fix/review-findings):** The `coverage-badge` job was removed. It was not asked for (the ticket asked for badge markup ready to paste, not for CI to write to the repo), and it ran with `contents: write` to force-push an orphan `badges` branch on every push to `main`: a write permission and a moving branch the project does not need. The coverage badge markup above no longer works; the coverage total is still written to the `checks` job summary and `coverage.xml` is still uploaded. Also added: a `collector-macos` job (`macos-latest`) running the Collector's tests (`pytest edge/collector -m "not integration"`; no Docker there). `_unprocessable` now lives in `ptp_api.routes.deps` as `unprocessable` (main.py was split into routers).

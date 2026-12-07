@@ -11,8 +11,6 @@ jobs:
   checks:
     # Linux runner: Testcontainers needs the Docker daemon that ubuntu-latest ships.
     runs-on: ubuntu-latest
-    outputs:
-      coverage: ${{ steps.coverage.outputs.total }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -25,15 +23,26 @@ jobs:
       - name: ruff, mypy --strict, pytest + Schemathesis + coverage gate (same as `make test`)
         run: make test
       - name: Coverage total
-        id: coverage
         run: |
-          total="$(uv run coverage report --format=total)"
-          echo "total=$total" >> "$GITHUB_OUTPUT"
-          echo "### Coverage: ${total}%" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Coverage: $(uv run coverage report --format=total)%" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-xml
           path: coverage.xml
+
+  collector-macos:
+    # The Collector also runs on macOS (psutil only), so its tests run there too. No Docker on
+    # macOS runners: only the Collector's own tests, none marked `integration`.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen
+      - name: Collector tests (fake sysfs trees, fake NVML, real psutil)
+        run: uv run pytest edge/collector -m "not integration"
 
   web:
     # The dashboard (web/), separate from the Python checks.
@@ -91,29 +100,3 @@ jobs:
           tags: ptp-${{ matrix.service }}:ci
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-
-  coverage-badge:
-    # Publishes a shields.io endpoint file to the `badges` branch for the README coverage badge.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: checks
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Write coverage.json to the badges branch
-        env:
-          COVERAGE: ${{ needs.checks.outputs.coverage }}
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          color=red
-          if [ "$COVERAGE" -ge 90 ]; then color=brightgreen; elif [ "$COVERAGE" -ge 80 ]; then color=green; fi
-          mkdir badges && cd badges
-          git init -q -b badges
-          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' \
-            "$COVERAGE" "$color" > coverage.json
-          git add coverage.json
-          git -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Coverage ${COVERAGE}%"
-          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" badges
