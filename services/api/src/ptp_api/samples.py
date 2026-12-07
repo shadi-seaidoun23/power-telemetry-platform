@@ -7,7 +7,14 @@ from uuid import UUID
 from psycopg import Connection, sql
 
 from ptp_api.nodes import hash_token
-from ptp_contracts import IngestResult, Resolution, RollupPoint, SampleBatch, SeriesPoint
+from ptp_contracts import (
+    IngestResult,
+    NodeMetricStats,
+    Resolution,
+    RollupPoint,
+    SampleBatch,
+    SeriesPoint,
+)
 
 
 def authenticate(conn: Connection, token: str) -> UUID | None:
@@ -139,3 +146,26 @@ def read_series(
 def _check_count(rows: Sequence[object], max_points: int) -> None:
     if len(rows) > max_points:
         raise TooManyPoints
+
+
+def compare(
+    conn: Connection, metric: str, start: datetime, end: datetime
+) -> tuple[str | None, list[NodeMetricStats]]:
+    """The metric's unit and per-Node stats of its raw Samples in [start, end), highest avg
+    first. Nodes without Samples of the metric in the window are left out."""
+    unit_row = conn.execute("SELECT unit FROM metrics WHERE name = %s", (metric,)).fetchone()
+    if unit_row is None:
+        return None, []
+    rows = conn.execute(
+        "SELECT n.id, n.name, avg(s.value),"
+        " percentile_cont(0.95) WITHIN GROUP (ORDER BY s.value),"
+        " min(s.value), max(s.value), count(*)"
+        " FROM samples s JOIN metrics m ON m.id = s.metric_id JOIN nodes n ON n.id = s.node_id"
+        " WHERE m.name = %s AND s.time >= %s AND s.time < %s"
+        " GROUP BY n.id, n.name ORDER BY avg(s.value) DESC, n.name",
+        (metric, start, end),
+    ).fetchall()
+    return unit_row[0], [
+        NodeMetricStats(node_id=i, name=name, avg=avg, p95=p95, min=lo, max=hi, sample_count=count)
+        for i, name, avg, p95, lo, hi, count in rows
+    ]

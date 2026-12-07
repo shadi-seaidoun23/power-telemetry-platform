@@ -90,3 +90,28 @@ class MetricSeries(BaseModel):
         description="Oldest first. Raw Samples, or for `1m`/`1h` the buckets that start"
         " in [start, end)."
     )
+
+
+class NodeMetricStats(BaseModel):
+    """One Node's raw Samples of a metric over a window, summarised."""
+
+    node_id: UUID
+    name: str
+    avg: float
+    p95: float = Field(description="95th percentile (continuous) of the raw Samples.")
+    min: float
+    max: float
+    sample_count: int
+
+
+class MetricComparison(BaseModel):
+    """Response of `GET /v1/compare`: one metric across Nodes over [start, end)."""
+
+    metric: str
+    unit: str | None = Field(description="Unit from the metric catalog, when known.")
+    start: AwareDatetime
+    end: AwareDatetime
+    nodes: list[NodeMetricStats] = Field(
+        description="Highest `avg` first. Nodes with no Samples of the metric in the window are"
+        " left out."
+    )

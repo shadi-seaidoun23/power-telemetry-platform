@@ -1,3 +1,5 @@
+"""Fixtures shared by the API and MCP server tests: one TimescaleDB and API per session."""
+
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from itertools import count

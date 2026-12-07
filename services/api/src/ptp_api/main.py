@@ -31,6 +31,7 @@ from ptp_contracts import (
     EfficiencyRanking,
     Health,
     IngestResult,
+    MetricComparison,
     MetricName,
     MetricSeries,
     Node,
@@ -377,6 +378,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             end=end,
             points=points,
         )
+
+    @app.get(
+        "/v1/compare",
+        response_model=MetricComparison,
+        tags=["read"],
+        summary="One metric across Nodes over [start, end), ranked by average",
+        description="Computed from raw Samples, so `p95` is exact. Nodes with no Samples of the"
+        " metric in the window are left out.",
+    )
+    def compare_nodes(
+        conn: Db,
+        metric: Annotated[str, MetricName, Query()],
+        start: AwareDatetime,
+        end: AwareDatetime,
+    ) -> MetricComparison:
+        _check_window(start, end)
+        unit, stats = samples.compare(conn, metric, start, end)
+        return MetricComparison(metric=metric, unit=unit, start=start, end=end, nodes=stats)
 
     def existing_node(conn: Db, node_id: UUID) -> UUID:
         if not samples.node_exists(conn, node_id):

@@ -3,17 +3,24 @@ name = "power-telemetry-platform"
 version = "0.1.0"
 description = "Power & Telemetry Monitoring Platform (uv workspace root)"
 requires-python = ">=3.12"
-dependencies = ["ptp-api", "ptp-contracts", "ptp-sender", "ptp-simulator"]
+dependencies = ["ptp-api", "ptp-contracts", "ptp-mcp-server", "ptp-sender", "ptp-simulator"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["services/api", "packages/contracts", "edge/sender", "edge/simulator"]
+members = [
+    "services/api",
+    "services/mcp_server",
+    "packages/contracts",
+    "edge/sender",
+    "edge/simulator",
+]
 
 [tool.uv.sources]
 ptp-api = { workspace = true }
 ptp-contracts = { workspace = true }
+ptp-mcp-server = { workspace = true }
 ptp-sender = { workspace = true }
 ptp-simulator = { workspace = true }
 
@@ -37,13 +44,22 @@ extend-exclude = [".scratch", "docs"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ptp_api", "ptp_contracts", "ptp_sender", "ptp_simulator"]
+known-first-party = ["ptp_api", "ptp_contracts", "ptp_mcp", "ptp_sender", "ptp_simulator"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
 files = ["services", "packages", "edge"]
+# Two `conftest.py` (services/ and services/mcp_server/tests/) need distinct module names.
+explicit_package_bases = true
+mypy_path = [
+    "services/api/src",
+    "services/mcp_server/src",
+    "packages/contracts/src",
+    "edge/sender/src",
+    "edge/simulator/src",
+]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*"]
