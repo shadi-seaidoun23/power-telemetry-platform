@@ -73,6 +73,20 @@ def test_end_to_end_latency_from_sample_time_to_commit_is_a_histogram(
     assert 43 <= m[f"{E2E}_sum{{}}"] < 50
 
 
+def test_latency_quantiles_in_the_usual_range_are_reported_to_within_a_quarter_second(
+    own_api: TestClient, node: NodeCredentials
+) -> None:
+    # Batches leave the edge every 5 s, so Samples usually land 0.5-10 s after being taken.
+    now = datetime.now(UTC)
+    body = batch_at(*[now - timedelta(seconds=3.1)] * 10)
+
+    assert own_api.post("/v1/ingest", json=body, headers=bearer(node.token)).status_code == 200
+
+    p50 = summarize(own_api.get("/metrics").text).p50_s
+    assert p50 is not None
+    assert abs(p50 - 3.1) <= 0.25
+
+
 def test_ingest_counts_and_samples_per_minute_leave_out_duplicates(
     own_api: TestClient, node: NodeCredentials
 ) -> None:

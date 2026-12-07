@@ -8,9 +8,25 @@ from datetime import datetime
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
-# Seconds. Batches leave the edge every 5 s, so most Samples land between 0 and 10 s;
-# the long tail covers spooled batches drained after an outage.
-END_TO_END_BUCKETS = (0.1, 0.25, 0.5, 1, 2.5, 5, 7.5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600)
+# Seconds. Batches leave the edge every 5 s, so most Samples land 0.5-10 s after being taken:
+# that range has a bucket every 0.25 s, so a quantile read off it (interpolated inside one
+# bucket) is within 0.25 s. The long tail covers spooled batches drained after an outage.
+END_TO_END_FINE_STEP_S = 0.25
+END_TO_END_BUCKETS = (
+    0.1,
+    0.25,
+    *(0.5 + END_TO_END_FINE_STEP_S * i for i in range(39)),  # 0.5, 0.75, ... 10.0
+    12.5,
+    15,
+    20,
+    30,
+    60,
+    120,
+    300,
+    600,
+    1800,
+    3600,
+)
 REQUEST_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)
 
 SAMPLES_PER_MINUTE_WINDOW_S = 60.0
