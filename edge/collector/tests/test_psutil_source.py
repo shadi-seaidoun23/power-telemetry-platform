@@ -6,6 +6,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
+import psutil
 import pytest
 
 from ptp_collector.psutil_source import PsutilSource
@@ -54,3 +55,18 @@ def test_the_top_five_processes_by_cpu_come_with_each_read(busy_process: int) ->
     busy = next(p for p in processes if p.pid == busy_process)
     assert busy.cpu_pct > 50
     assert all(p.time == T0 and p.gpu_pct is None for p in processes)
+
+
+def test_a_psutil_without_cpu_freq_still_reports_cpu_and_memory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Some psutil builds (seen on CI macOS runners) have no `cpu_freq` at all; the Source
+    then leaves the CPU clock out, as when `cpu_freq` returns None."""
+    monkeypatch.delattr(psutil, "cpu_freq", raising=False)
+    source = PsutilSource()
+
+    probe = source.probe()
+    result = source.read(T0)
+
+    assert {m.name for m in probe.metrics} == {"cpu.util_pct", "mem.used_pct"}
+    assert {s.metric for s in result.samples} == {"cpu.util_pct", "mem.used_pct"}

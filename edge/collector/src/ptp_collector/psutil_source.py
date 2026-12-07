@@ -69,8 +69,13 @@ def _process_name(proc: psutil.Process) -> str:
 
 
 def _cpu_freq_mhz() -> float | None:
+    """The current CPU clock, or None where psutil cannot tell (some builds, such as on
+    CI macOS runners, have no `cpu_freq` at all)."""
+    cpu_freq = getattr(psutil, "cpu_freq", None)
+    if cpu_freq is None:
+        return None
     try:
-        freq = psutil.cpu_freq()
+        freq = cpu_freq()
     except (OSError, NotImplementedError, RuntimeError):
         return None
     if freq is None or freq.current <= 0:
