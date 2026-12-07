@@ -21,9 +21,8 @@ from statistics import median
 from uuid import UUID
 
 from ptp_contracts import Anomaly
+from ptp_detector.detector import BUCKET
 from ptp_simulator import GroundTruth, InjectedFault
-
-BUCKET = timedelta(minutes=1)
 
 UNSCORED_KINDS = frozenset({"offline"})
 """Fault kinds with no metric to detect."""

@@ -29,6 +29,7 @@ ALGORITHM = "zscore-1"
 """Bump when the algorithm changes in a way that changes its results."""
 
 BUCKET = timedelta(minutes=1)
+"""Width of one point the detector examines: a bucket of the 1-minute rollup."""
 
 
 @dataclass(frozen=True)
