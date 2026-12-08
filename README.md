@@ -37,8 +37,15 @@ the one approximation: they are read off histogram buckets, as Prometheus does (
 | Setup time | **13 s** (images already pulled and built); **29 s** first build | `time make up` in a fresh `git clone` until every service is healthy. The 29 s run was the first build of the API, detector and dashboard images on this machine; the TimescaleDB image was already pulled, and the Python, Node and nginx base layers may have been in Docker's cache. Download time for those images is not counted |
 | Dashboard rendering | 1 h view: p99 frame **16.8 ms**; 15 min raw view: one **50–65 ms** task per 5 s refresh | Headless Chrome over CDP with 6 Simulated nodes, 30 s per view (details in ticket 13's notes, `.scratch/mvp/issues/13-dashboard.md`) |
 
-Not yet measured: a load test past 20 Nodes (M2), database size per Node-day, and anything on
-real Linux or GPU hardware.
+Linux run (2026-12-07): the Collector ran as a non-root user for 60 s in a Linux container
+(`--pid=host`) on Docker Desktop's VM (kernel 7.0.14-linuxkit, aarch64). It found psutil
+(`cpu.util_pct`, `mem.used_pct`; no `cpu.freq_mhz`, as psutil reports none there) and skipped
+powercap, hwmon, amdgpu and NVML with reasons; that VM has no `/sys/class/powercap` or
+`/sys/class/hwmon` and an empty `/sys/class/drm`. All 120 Samples were stored; the collector
+tests pass there (32).
+
+Not yet measured: a load test past 20 Nodes (M2), database size per Node-day, and the
+powercap, hwmon, amdgpu and NVML Sources on real x86 or GPU hardware.
 
 ## Architecture
 
@@ -213,8 +220,8 @@ outputs and error behaviour: [services/mcp_server/README.md](services/mcp_server
   - `/v1/efficiency` runs one Attribution per Node.
 - **Real hardware tested is one Mac**, where only psutil is available (CPU power on macOS
   needs root via `powermetrics`, out of scope). The Linux Sources (powercap, hwmon, amdgpu)
-  are tested on fake sysfs trees and NVML with a fake library; no Linux or GPU machine has run
-  the Collector yet. Fleet scale comes from Simulated nodes.
+  are tested on fake sysfs trees and NVML with a fake library; the Collector has run on Linux only in
+  an ARM VM with none of those sensors (see Numbers), and on no GPU machine. Fleet scale comes from Simulated nodes.
 - **Detector scores are on simulated faults**, not real incidents. The default threshold was
   chosen on the same simulator.
 - `/v1/anomalies` (and `find_anomalies`) return Anomalies from every detector version by
